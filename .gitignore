@@ -52,3 +52,5 @@ key.properties
 *.jks
 *.keystore
 .env
+
+node_modules/
