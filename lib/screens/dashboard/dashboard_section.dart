@@ -1,8 +1,6 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -13,24 +11,20 @@ import '../../core/widgets/app_page_header.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/order.dart';
 import '../../models/product.dart';
-import '../../services/firebase_service.dart';
-import '../../services/notification_store.dart';
 import '../../services/product_repository.dart';
+import '../../services/sales_data_store.dart';
 import '../../services/settings_store.dart';
+import '../../services/transactions_service.dart';
 import '../../theme/app_theme.dart';
 import 'dashboard_metrics.dart';
 
-const _kCategoryColors = <Color>[
-  Color(0xFF2E7D4F),
-  Color(0xFF4CAF71),
-  Color(0xFFC9A227),
-  Color(0xFF5B8DEF),
-  Color(0xFFE07A3D),
-  Color(0xFF8B5CF6),
-  Color(0xFF14B8A6),
-  Color(0xFFEF4444),
-  Color(0xFF94A3B8),
-];
+const _categoryColors = {
+  'Canned': Color(0xFF16A34A),
+  'Condiments': Color(0xFFEAB308),
+  'Household': Color(0xFF0284C7),
+  'Beverage': Color(0xFF8B5CF6),
+  'Others': Color(0xFFEF4444),
+};
 
 /// Full-page dashboard used as a bottom-nav tab.
 class DashboardSection extends StatefulWidget {
@@ -46,43 +40,17 @@ class _DashboardSectionState extends State<DashboardSection> {
   SariColors get sari => context.sari;
   ColorScheme get scheme => Theme.of(context).colorScheme;
 
-  late final Query<Map<String, dynamic>>? _ordersQuery;
-  late final Stream<QuerySnapshot<Map<String, dynamic>>>? _ordersStream;
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _ordersStream;
   Stream<List<Product>>? _productsStream;
   String? _lastLoggedTotalsKey;
 
   @override
   void initState() {
     super.initState();
-    final userId = FirebaseAuth.instance.currentUser?.uid;
-    if (userId == null || userId.isEmpty) {
-      _ordersQuery = null;
-      _ordersStream = null;
-      return;
-    }
-
+    _ordersStream = SalesDataStore.instance.watchCurrentYearOrders();
     if (widget.isActive) {
       _productsStream = ProductRepository.instance.watchProducts();
     }
-
-    final now = DashboardMetrics.manilaNow();
-    _ordersQuery = FirebaseFirestore.instance
-        .collection(FirebaseService.ordersPath)
-        .where('userId', isEqualTo: userId)
-        .where(
-          'createdAt',
-          isGreaterThanOrEqualTo: Timestamp.fromDate(
-            DashboardMetrics.manilaYearStartUtc(now.year),
-          ),
-        )
-        .where(
-          'createdAt',
-          isLessThan: Timestamp.fromDate(
-            DashboardMetrics.manilaNextYearStartUtc(now.year),
-          ),
-        )
-        .orderBy('createdAt', descending: true);
-    _ordersStream = _ordersQuery!.snapshots(includeMetadataChanges: true);
   }
 
   @override
@@ -96,15 +64,14 @@ class _DashboardSectionState extends State<DashboardSection> {
   }
 
   Future<void> _refreshFromServer() async {
-    final query = _ordersQuery;
-    if (query == null) return;
     try {
-      await query.get(const GetOptions(source: Source.server));
-    } catch (e) {
+      await SalesDataStore.instance.retryCurrentYearOrders();
+    } catch (error, stackTrace) {
+      debugPrint('[DashboardSection] Retry failed: $error\n$stackTrace');
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('$e')));
+        ..showSnackBar(SnackBar(content: Text('$error')));
     }
   }
 
@@ -118,10 +85,9 @@ class _DashboardSectionState extends State<DashboardSection> {
     final settings = SettingsStore.instance;
     final l10n = context.l10n;
     final locale = Localizations.localeOf(context).languageCode;
-    final theme = Theme.of(context);
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         bottom: false,
         child: ListenableBuilder(
@@ -140,16 +106,27 @@ class _DashboardSectionState extends State<DashboardSection> {
                       children: [
                         const SizedBox(height: 80),
                         _panel(
-                          child: Text(
-                            l10n.text(
-                              'couldNotLoadDashboard',
-                              values: {'error': '${snapshot.error}'},
-                            ),
-                            style: GoogleFonts.outfit(
-                              color: sari.danger,
-                              fontSize: 12,
-                            ),
-                            textAlign: TextAlign.center,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                l10n.text(
+                                  'couldNotLoadDashboard',
+                                  values: {'error': '${snapshot.error}'},
+                                ),
+                                style: GoogleFonts.outfit(
+                                  color: sari.danger,
+                                  fontSize: 12,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 8),
+                              TextButton.icon(
+                                onPressed: _refreshFromServer,
+                                icon: const Icon(Icons.refresh_rounded),
+                                label: const Text('Retry'),
+                              ),
+                            ],
                           ),
                         ),
                       ],
@@ -193,12 +170,6 @@ class _DashboardSectionState extends State<DashboardSection> {
                                       DateTime.utc(1970),
                                 ),
                       );
-                unawaited(
-                  NotificationStore.instance.updateOrders(
-                    orders,
-                    isFromCache: snapshot.data!.metadata.isFromCache,
-                  ),
-                );
                 final isSyncing =
                     snapshot.data!.metadata.isFromCache ||
                     snapshot.data!.metadata.hasPendingWrites;
@@ -278,16 +249,16 @@ class _DashboardSectionState extends State<DashboardSection> {
       yearProfit[month] = DashboardMetrics.estimatedProfit(yearRevenue[month]);
     }
 
-    final categoryTotals = DashboardMetrics.categoryRevenue(
+    final categoryTotals = DashboardMetrics.salesByCategory(
       orders: saleOrders,
       products: products,
     );
-    final categoryEntries = categoryTotals.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
+    final categoryEntries = [
+      for (final category in DashboardMetrics.salesCategoryOrder)
+        if ((categoryTotals[category] ?? 0) > 0)
+          MapEntry(category, categoryTotals[category]!),
+    ];
     final categorySum = categoryEntries.fold<double>(0, (s, e) => s + e.value);
-    final categoryPercentages = DashboardMetrics.percentageShares(
-      categoryEntries.map((entry) => entry.value),
-    );
 
     final monthSoldQty = <String, int>{};
     final monthSoldRev = <String, double>{};
@@ -315,17 +286,27 @@ class _DashboardSectionState extends State<DashboardSection> {
 
     var cashTotal = 0.0;
     var creditTotal = 0.0;
-    for (final o in saleOrders) {
-      final method = o.paymentMethod.toLowerCase();
-      if (method.contains('credit') || method.contains('utang')) {
+    var cashTransactions = 0;
+    final creditCustomers = <String>{};
+    final todayStart = DateTime.utc(now.year, now.month, now.day);
+    final tomorrow = todayStart.add(const Duration(days: 1));
+    final todayOrders = orders.where((order) {
+      final date = _manilaTime(order.createdAt);
+      return !order.isVoided &&
+          date != null &&
+          !date.isBefore(todayStart) &&
+          date.isBefore(tomorrow);
+    });
+    for (final o in todayOrders) {
+      if (TransactionsService.isCredit(o.paymentMethod)) {
         creditTotal += o.total;
+        final customer = o.customerName.trim().toLowerCase();
+        if (customer.isNotEmpty) creditCustomers.add(customer);
       } else {
         cashTotal += o.total;
+        cashTransactions++;
       }
     }
-    final paySum = cashTotal + creditTotal;
-    final cashPct = paySum > 0 ? (cashTotal / paySum) * 100 : 0.0;
-    final creditPct = paySum > 0 ? (creditTotal / paySum) * 100 : 0.0;
     final yearRevenueTotal = DashboardMetrics.totalRevenue(saleOrders);
     final logKey = '${now.year}:$yearRevenueTotal:${saleOrders.length}';
     if (_lastLoggedTotalsKey != logKey) {
@@ -368,7 +349,7 @@ class _DashboardSectionState extends State<DashboardSection> {
           child: Text(
             isSyncing ? 'Syncing...' : 'Synced',
             style: GoogleFonts.outfit(
-              color: sari.faintText,
+              color: sari.mutedText,
               fontSize: 11,
               fontWeight: FontWeight.w500,
             ),
@@ -484,88 +465,92 @@ class _DashboardSectionState extends State<DashboardSection> {
         ),
         const SizedBox(height: 22),
 
-        // Sales by Category
-        Text(
-          'Sales by Category',
-          style: GoogleFonts.outfit(
-            color: scheme.onSurface,
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 10),
         _panel(
-          child: categorySum <= 0
-              ? Text(
-                  'No sales yet',
-                  style: GoogleFonts.outfit(
-                    color: sari.mutedText,
-                    fontSize: 13,
-                  ),
-                  textAlign: TextAlign.center,
-                )
-              : Column(
-                  children: [
-                    SizedBox(
-                      height: 180,
-                      child: PieChart(
-                        PieChartData(
-                          sectionsSpace: 2,
-                          centerSpaceRadius: 42,
-                          sections: [
-                            for (var i = 0; i < categoryEntries.length; i++)
-                              PieChartSectionData(
-                                color:
-                                    _kCategoryColors[i %
-                                        _kCategoryColors.length],
-                                value: categoryEntries[i].value,
-                                title: '',
-                                radius: 34,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    for (var i = 0; i < categoryEntries.length; i++)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 10,
-                              height: 10,
-                              decoration: BoxDecoration(
-                                color:
-                                    _kCategoryColors[i %
-                                        _kCategoryColors.length],
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
+          backgroundColor: sari.cardSurface,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _cardTitle('Sales by Category'),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 5,
+                    child: categorySum <= 0
+                        ? SizedBox(
+                            height: 190,
+                            child: Center(
                               child: Text(
-                                l10n.category(categoryEntries[i].key),
-                                style: GoogleFonts.outfit(
-                                  color: scheme.onSurface,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
+                                'No sales yet',
+                                style: TextStyle(color: sari.mutedText),
+                              ),
+                            ),
+                          )
+                        : SizedBox(
+                            height: 190,
+                            child: PieChart(
+                              PieChartData(
+                                startDegreeOffset: -90,
+                                sectionsSpace: 2,
+                                centerSpaceRadius: 48,
+                                centerSpaceColor: sari.cardSurface,
+                                sections: [
+                                  for (final entry in categoryEntries)
+                                    PieChartSectionData(
+                                      color: _categoryColors[entry.key],
+                                      value: entry.value,
+                                      title: '',
+                                      radius: 36,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 4,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        for (final category
+                            in DashboardMetrics.salesCategoryOrder)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 14,
+                                  height: 10,
+                                  decoration: BoxDecoration(
+                                    color: _categoryColors[category],
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    category,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.outfit(
+                                      color: scheme.onSurface,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                            Text(
-                              '${categoryPercentages[i]}%',
-                              style: GoogleFonts.outfit(
-                                color: sari.mutedText,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
         if (categoryLookupError != null)
           Padding(
@@ -707,25 +692,25 @@ class _DashboardSectionState extends State<DashboardSection> {
         ),
         const SizedBox(height: 22),
 
-        // Payment Method Mix
-        Text(
-          'Payment Method Mix',
-          style: GoogleFonts.outfit(
-            color: scheme.onSurface,
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 10),
         _panel(
+          backgroundColor: sari.cardSurface,
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _payRow(color: scheme.primary, label: 'Cash', percent: cashPct),
-              const SizedBox(height: 12),
-              _payRow(
-                color: sari.accentAmber,
+              _cardTitle('Payment Method Mix'),
+              const SizedBox(height: 8),
+              _paymentRow(
+                color: _categoryColors['Canned']!,
+                label: 'Cash',
+                amount: settings.formatMoney(cashTotal),
+                caption: '$cashTransactions transactions paid in cash today',
+              ),
+              Divider(height: 1, color: sari.cardBorder),
+              _paymentRow(
+                color: _categoryColors['Condiments']!,
                 label: 'Credit',
-                percent: creditPct,
+                amount: settings.formatMoney(creditTotal),
+                caption: '${creditCustomers.length} credit customers today',
               ),
             ],
           ),
@@ -887,12 +872,25 @@ class _DashboardSectionState extends State<DashboardSection> {
     );
   }
 
-  Widget _payRow({
+  Widget _cardTitle(String title) {
+    return Text(
+      title,
+      style: GoogleFonts.outfit(
+        color: scheme.onSurface,
+        fontSize: 16,
+        fontWeight: FontWeight.w800,
+      ),
+    );
+  }
+
+  Widget _paymentRow({
     required Color color,
     required String label,
-    required double percent,
+    required String amount,
+    required String caption,
   }) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
           width: 10,
@@ -906,17 +904,33 @@ class _DashboardSectionState extends State<DashboardSection> {
             style: GoogleFonts.outfit(
               color: scheme.onSurface,
               fontSize: 14,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
-        Text(
-          '${percent.toStringAsFixed(0)}%',
-          style: GoogleFonts.outfit(
-            color: sari.mutedText,
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-          ),
+        const SizedBox(width: 8),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              amount,
+              style: GoogleFonts.outfit(
+                color: scheme.onSurface,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              caption,
+              textAlign: TextAlign.right,
+              style: GoogleFonts.outfit(
+                color: sari.mutedText,
+                fontSize: 10,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -925,12 +939,13 @@ class _DashboardSectionState extends State<DashboardSection> {
   Widget _panel({
     required Widget child,
     EdgeInsetsGeometry padding = const EdgeInsets.all(16),
+    Color? backgroundColor,
   }) {
     return Container(
       width: double.infinity,
       padding: padding,
       decoration: BoxDecoration(
-        color: sari.cardSurface,
+        color: backgroundColor ?? sari.cardSurface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: sari.cardBorder),
       ),

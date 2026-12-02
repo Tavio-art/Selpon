@@ -7,10 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../core/widgets/dialog_action_buttons.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/product_image.dart';
+import '../auth/auth_widgets.dart' show authInputDecoration;
 
 /// Standalone edit-profile page — opened from Profile (not embedded in Settings).
 class EditProfileScreen extends StatefulWidget {
@@ -96,10 +98,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(context.l10n.text(
-              'profileLoadFailed',
-              values: {'error': '$e'},
-            )),
+            content: Text(
+              context.l10n.text('profileLoadFailed', values: {'error': '$e'}),
+            ),
             backgroundColor: sari.danger,
           ),
         );
@@ -133,21 +134,27 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ),
               ListTile(
                 leading: Icon(Icons.photo_library, color: sari.success),
-                title: Text(context.l10n.text('gallery'),
-                    style: TextStyle(color: scheme.onSurface)),
+                title: Text(
+                  context.l10n.text('gallery'),
+                  style: TextStyle(color: scheme.onSurface),
+                ),
                 onTap: () => Navigator.pop(ctx, ImageSource.gallery),
               ),
               ListTile(
                 leading: Icon(Icons.camera_alt, color: sari.success),
-                title: Text(context.l10n.text('camera'),
-                    style: TextStyle(color: scheme.onSurface)),
+                title: Text(
+                  context.l10n.text('camera'),
+                  style: TextStyle(color: scheme.onSurface),
+                ),
                 onTap: () => Navigator.pop(ctx, ImageSource.camera),
               ),
               if (_photoDataUrl.isNotEmpty)
                 ListTile(
                   leading: Icon(Icons.delete_outline, color: sari.danger),
-                  title: Text(context.l10n.text('removePhoto'),
-                      style: TextStyle(color: sari.danger)),
+                  title: Text(
+                    context.l10n.text('removePhoto'),
+                    style: TextStyle(color: sari.danger),
+                  ),
                   onTap: () {
                     Navigator.pop(ctx);
                     setState(() {
@@ -176,9 +183,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              context.l10n.text('photoTooLarge'),
-            ),
+            content: Text(context.l10n.text('photoTooLarge')),
             backgroundColor: sari.danger,
           ),
         );
@@ -192,10 +197,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(context.l10n.text(
-            'couldNotPickPhoto',
-            values: {'error': '$e'},
-          )),
+          content: Text(
+            context.l10n.text('couldNotPickPhoto', values: {'error': '$e'}),
+          ),
           backgroundColor: sari.danger,
         ),
       );
@@ -264,9 +268,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         _photoDataUrl.length > maxEncodedChars) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            context.l10n.text('profilePhotoTooLarge'),
-          ),
+          content: Text(context.l10n.text('profilePhotoTooLarge')),
           backgroundColor: sari.danger,
         ),
       );
@@ -334,10 +336,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       final messenger = ScaffoldMessenger.maybeOf(context);
       messenger?.showSnackBar(
         SnackBar(
-          content: Text(context.l10n.text(
-            'profileSaveFailed',
-            values: {'error': '$e'},
-          )),
+          content: Text(
+            context.l10n.text('profileSaveFailed', values: {'error': '$e'}),
+          ),
           backgroundColor: sari.danger,
         ),
       );
@@ -355,9 +356,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         decoration: BoxDecoration(gradient: sari.screenGradient),
         child: SafeArea(
           child: _loading
-              ? Center(
-                  child: CircularProgressIndicator(color: sari.success),
-                )
+              ? Center(child: CircularProgressIndicator(color: sari.success))
               : Column(
                   children: [
                     Padding(
@@ -365,8 +364,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       child: Row(
                         children: [
                           IconButton(
-                            icon:
-                                Icon(Icons.arrow_back, color: scheme.onSurface),
+                            icon: Icon(
+                              Icons.arrow_back,
+                              color: scheme.onSurface,
+                            ),
                             onPressed: _saving
                                 ? null
                                 : () => Navigator.of(context).pop(false),
@@ -412,8 +413,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                       child: _field(
                                         context.l10n.text('firstName'),
                                         _firstNameController,
+                                        prefixIcon:
+                                            Icons.person_outline_rounded,
                                         validator: (v) => _required(
-                                            v, context.l10n.text('firstName')),
+                                          v,
+                                          context.l10n.text('firstName'),
+                                        ),
                                         textCapitalization:
                                             TextCapitalization.words,
                                       ),
@@ -423,8 +428,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                       child: _field(
                                         context.l10n.text('lastName'),
                                         _lastNameController,
+                                        prefixIcon:
+                                            Icons.person_outline_rounded,
                                         validator: (v) => _required(
-                                            v, context.l10n.text('lastName')),
+                                          v,
+                                          context.l10n.text('lastName'),
+                                        ),
                                         textCapitalization:
                                             TextCapitalization.words,
                                       ),
@@ -434,9 +443,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                 _field(
                                   context.l10n.text('username'),
                                   _usernameController,
-                                  hint: context
-                                      .l10n
-                                      .text('optionalUsernameHint'),
+                                  prefixIcon: Icons.alternate_email_rounded,
+                                  hint: context.l10n.text(
+                                    'optionalUsernameHint',
+                                  ),
                                   validator: _validateUsername,
                                   inputFormatters: [
                                     FilteringTextInputFormatter.allow(
@@ -457,14 +467,17 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                 _field(
                                   context.l10n.text('storeName'),
                                   _storeController,
+                                  prefixIcon: Icons.storefront_outlined,
                                   validator: (v) => _required(
-                                      v, context.l10n.text('storeName')),
-                                  textCapitalization:
-                                      TextCapitalization.words,
+                                    v,
+                                    context.l10n.text('storeName'),
+                                  ),
+                                  textCapitalization: TextCapitalization.words,
                                 ),
                                 _field(
                                   context.l10n.text('email'),
                                   _emailController,
+                                  prefixIcon: Icons.mail_outline_rounded,
                                   keyboardType: TextInputType.emailAddress,
                                   validator: _validateEmail,
                                   isLast: true,
@@ -472,62 +485,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                               ],
                             ),
                             const SizedBox(height: 22),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 50,
-                              child: ElevatedButton(
-                                onPressed: _saving ? null : _save,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: sari.warning,
-                                  foregroundColor: sari.onAccentAmber,
-                                  disabledBackgroundColor:
-                                      sari.warning.withValues(alpha: 0.45),
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(28),
-                                  ),
-                                ),
-                                child: _saving
-                                    ? SizedBox(
-                                        height: 22,
-                                        width: 22,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2.5,
-                                          color: sari.onAccentAmber,
-                                        ),
-                                      )
-                                    : Text(
-                                        context.l10n.text('saveProfile'),
-                                        style: TextStyle(
-                                          color: sari.onAccentAmber,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 15.5,
-                                        ),
-                                      ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 44,
-                              child: TextButton(
-                                onPressed: _saving
-                                    ? null
-                                    : () => Navigator.of(context).pop(false),
-                                style: TextButton.styleFrom(
-                                  foregroundColor: sari.mutedText,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(28),
-                                  ),
-                                ),
-                                child: Text(
-                                  context.l10n.text('cancel'),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14.5,
-                                  ),
-                                ),
-                              ),
+                            DialogActionButtons(
+                              cancelLabel: context.l10n.text('cancel'),
+                              confirmLabel: context.l10n.text('saveProfile'),
+                              busy: _saving,
+                              onCancel: () => Navigator.of(context).pop(false),
+                              onConfirm: _save,
                             ),
                             const SizedBox(height: 8),
                           ],
@@ -563,20 +526,24 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   child: CircleAvatar(
                     radius: 42,
                     backgroundColor: sari.fieldFill,
-                    backgroundImage:
-                        _photoBytes != null ? MemoryImage(_photoBytes!) : null,
+                    backgroundImage: _photoBytes != null
+                        ? MemoryImage(_photoBytes!)
+                        : null,
                     child: _photoBytes == null
                         ? (_photoDataUrl.isNotEmpty
-                            ? ClipOval(
-                                child: ProductImage(
-                                  imageUrl: _photoDataUrl,
-                                  width: 84,
-                                  height: 84,
-                                  fit: BoxFit.cover,
-                                ),
-                              )
-                            : Icon(Icons.person,
-                                size: 38, color: scheme.onSurface))
+                              ? ClipOval(
+                                  child: ProductImage(
+                                    imageUrl: _photoDataUrl,
+                                    width: 84,
+                                    height: 84,
+                                    fit: BoxFit.cover,
+                                  ),
+                                )
+                              : Icon(
+                                  Icons.person,
+                                  size: 38,
+                                  color: scheme.onSurface,
+                                ))
                         : null,
                   ),
                 ),
@@ -607,25 +574,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         const SizedBox(height: 8),
         Text(
           context.l10n.text('tapChangeProfilePhoto'),
-          style: TextStyle(
-            color: sari.faintText,
-            fontSize: 11.5,
-          ),
+          style: TextStyle(color: sari.faintText, fontSize: 11.5),
         ),
       ],
     );
   }
 
   /// Card na may pamagat, para malinaw ang grupo ng mga field.
-  Widget _sectionCard({
-    required String title,
-    required List<Widget> children,
-  }) {
+  Widget _sectionCard({required String title, required List<Widget> children}) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
       decoration: BoxDecoration(
-        color: sari.cardSurfaceStrong.withValues(alpha: 0.7),
+        color: sari.cardSurface,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: sari.cardBorder, width: 1),
       ),
@@ -637,7 +598,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             child: Text(
               title.toUpperCase(),
               style: TextStyle(
-                color: sari.faintText,
+                color: sari.mutedText,
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.8,
@@ -655,6 +616,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     TextEditingController controller, {
     TextInputType? keyboardType,
     String? hint,
+    IconData? prefixIcon,
     String? Function(String?)? validator,
     TextCapitalization textCapitalization = TextCapitalization.none,
     List<TextInputFormatter>? inputFormatters,
@@ -670,42 +632,25 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         textCapitalization: textCapitalization,
         inputFormatters: inputFormatters,
         style: TextStyle(color: scheme.onSurface, fontSize: 14.5),
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
-          labelStyle: TextStyle(color: sari.mutedText, fontSize: 14),
-          hintStyle: TextStyle(color: sari.faintText, fontSize: 13),
-          errorStyle: TextStyle(color: sari.warning, fontSize: 11.5),
-          filled: true,
-          fillColor: sari.fieldFill.withValues(alpha: 0.45),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide(
-              color: sari.success.withValues(alpha: 0.2),
+        decoration:
+            authInputDecoration(
+              context,
+              hint: hint ?? '',
+              prefix: prefixIcon == null
+                  ? null
+                  : Icon(prefixIcon, color: sari.faintText, size: 20),
+              borderRadius: 16,
+              borderWidth: 1,
+              fillColor: sari.fieldFill,
+            ).copyWith(
+              labelText: label,
+              labelStyle: TextStyle(color: sari.mutedText, fontSize: 13),
+              errorStyle: TextStyle(color: sari.danger, fontSize: 11.5),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 14,
+              ),
             ),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide(
-              color: sari.warning,
-              width: 1.2,
-            ),
-          ),
-          errorBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide(color: sari.danger),
-          ),
-          focusedErrorBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide(color: sari.danger, width: 1.2),
-          ),
-        ),
       ),
     );
   }

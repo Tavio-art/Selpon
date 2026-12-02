@@ -203,10 +203,10 @@ class _SplashScreenState extends State<SplashScreen>
     );
 
     unawaited(
-      _runStartupTask(
-        'settings refresh',
-        SettingsStore.instance.refreshFromFirestore,
-      ),
+      _runStartupTask('settings refresh', () async {
+        await SettingsStore.instance.refreshFromFirestore();
+        await ThemeController.instance.syncFromSettings();
+      }),
     );
     if (user != null) {
       unawaited(

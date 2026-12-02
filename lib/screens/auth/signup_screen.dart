@@ -2,13 +2,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
 
+import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/primary_button.dart';
-import '../../core/widgets/sari_storefront.dart';
 import '../../l10n/app_localizations.dart';
+import 'auth_widgets.dart' show AuthCard, authInputDecoration;
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -17,121 +17,79 @@ class SignupScreen extends StatefulWidget {
   State<SignupScreen> createState() => _SignupScreenState();
 }
 
-class _SignupScreenState extends State<SignupScreen>
-    with SingleTickerProviderStateMixin {
-  final _ownerNameController = TextEditingController();
+class _SignupScreenState extends State<SignupScreen> {
+  final _firstNameController = TextEditingController();
+  final _lastNameController = TextEditingController();
+  final _middleInitialController = TextEditingController();
   final _storeNameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _errors = <String, String>{};
 
   bool _isLoading = false;
   bool _obscure = true;
 
-  int? _month;
-  int? _day;
-  int? _year;
-
-  late final AnimationController _sheetCtrl;
-  late final Animation<Offset> _sheetSlide;
-
-  @override
-  void initState() {
-    super.initState();
-    _sheetCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 700),
-    );
-    _sheetSlide = Tween<Offset>(
-      begin: const Offset(0, 0.18),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _sheetCtrl,
-      curve: Curves.easeOutCubic,
-    ));
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (sariAnimationsEnabled(context)) {
-        _sheetCtrl.forward();
-      } else {
-        _sheetCtrl.value = 1;
-      }
-    });
-  }
-
   @override
   void dispose() {
-    _sheetCtrl.dispose();
-    _ownerNameController.dispose();
+    _firstNameController.dispose();
+    _lastNameController.dispose();
+    _middleInitialController.dispose();
     _storeNameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  int _daysInMonth(int year, int month) => DateTime(year, month + 1, 0).day;
+  bool _validate() {
+    final firstName = _firstNameController.text.trim();
+    final lastName = _lastNameController.text.trim();
+    final storeName = _storeNameController.text.trim();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    final errors = <String, String>{};
 
-  List<int> get _years {
-    final now = DateTime.now().year;
-    return List<int>.generate(101, (i) => now - i);
-  }
-
-  List<int> get _days {
-    if (_month == null || _year == null) {
-      return List<int>.generate(31, (i) => i + 1);
+    if (firstName.isEmpty) errors['firstName'] = 'Enter your first name.';
+    if (lastName.isEmpty) errors['lastName'] = 'Enter your last name.';
+    if (storeName.isEmpty) {
+      errors['storeName'] = 'Enter your store or owner name.';
     }
-    final max = _daysInMonth(_year!, _month!);
-    return List<int>.generate(max, (i) => i + 1);
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      errors['email'] = 'Enter a valid email address.';
+    }
+    if (password.length < 8) {
+      errors['password'] = 'Password must be at least 8 characters.';
+    }
+
+    setState(() {
+      _errors
+        ..clear()
+        ..addAll(errors);
+    });
+    return errors.isEmpty;
   }
 
-  String? get _birthdayIso {
-    if (_year == null || _month == null || _day == null) return null;
-    final max = _daysInMonth(_year!, _month!);
-    if (_day! > max) return null;
-    final dt = DateTime(_year!, _month!, _day!);
-    return DateFormat('yyyy-MM-dd').format(dt);
+  void _clearError(String key) {
+    if (_errors.containsKey(key)) setState(() => _errors.remove(key));
   }
 
   Future<void> _signUp() async {
+    if (!_validate()) return;
+
     final l10n = context.l10n;
-    final ownerName = _ownerNameController.text.trim();
+    final firstName = _firstNameController.text.trim();
+    final lastName = _lastNameController.text.trim();
     final storeName = _storeNameController.text.trim();
-    final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
-    final birthday = _birthdayIso;
-
-    if (ownerName.isEmpty ||
-        storeName.isEmpty ||
-        email.isEmpty ||
-        password.isEmpty) {
-      AppSnackbar.showError(context, l10n.text('signupAllFields'));
-      return;
-    }
-
-    if (birthday == null) {
-      AppSnackbar.showError(context, l10n.text('selectBirthday'));
-      return;
-    }
-
-    if (password.length < 6) {
-      AppSnackbar.showError(context, l10n.text('passwordLength'));
-      return;
-    }
-
-    final parts = ownerName.split(RegExp(r'\s+'));
-    final firstName = parts.first;
-    final lastName = parts.length > 1 ? parts.sublist(1).join(' ') : '';
+    final email = _emailController.text.trim().toLowerCase();
+    final password = _passwordController.text;
 
     setState(() => _isLoading = true);
-
     try {
-      final UserCredential userCredential =
-          await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-
-      final String uid = userCredential.user!.uid;
+      final credential = await FirebaseAuth.instance
+          .createUserWithEmailAndPassword(email: email, password: password);
+      final uid = credential.user?.uid;
+      if (uid == null || uid.isEmpty) {
+        throw StateError('Firebase did not return a user ID.');
+      }
 
       await FirebaseFirestore.instance.collection('users').doc(uid).set({
         'uid': uid,
@@ -139,98 +97,130 @@ class _SignupScreenState extends State<SignupScreen>
         'lastName': lastName,
         'storeName': storeName,
         'email': email,
-        'birthday': birthday,
         'createdAt': FieldValue.serverTimestamp(),
       });
 
       await FirebaseAuth.instance.signOut();
-
       if (!mounted) return;
 
       AppSnackbar.showSuccess(context, l10n.text('signupSuccess'));
       Navigator.of(context).pop();
-    } on FirebaseAuthException catch (e) {
-      AppSnackbar.showError(context, e.message ?? l10n.text('signupError'));
-    } catch (e) {
+    } on FirebaseAuthException catch (error) {
+      if (!mounted) return;
+      AppSnackbar.showError(context, error.message ?? l10n.text('signupError'));
+    } catch (error) {
+      if (!mounted) return;
       AppSnackbar.showError(
         context,
-        l10n.text('signupFailed', values: {'error': '$e'}),
+        l10n.text('signupFailed', values: {'error': '$error'}),
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  InputDecoration _fieldDecoration({required String hint, Widget? suffix}) {
+  Widget _label(String text, {required bool required}) {
+    final theme = Theme.of(context);
     final sari = context.sari;
-    final scheme = Theme.of(context).colorScheme;
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: GoogleFonts.outfit(
-        color: sari.faintText,
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
-      ),
-      filled: true,
-      fillColor: sari.fieldFill,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      suffixIcon: suffix,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: sari.cardBorder, width: 1.5),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: sari.cardBorder, width: 1.5),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: scheme.primary, width: 1.5),
-      ),
-    );
-  }
-
-  Widget _label(String text, ColorScheme scheme) {
-    return Text(
-      text,
-      style: GoogleFonts.outfit(
-        color: scheme.onSurface,
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-  }
-
-  Widget _dropdown<T>({
-    required T? value,
-    required String hint,
-    required List<T> items,
-    required String Function(T) labelOf,
-    required ValueChanged<T?> onChanged,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    final sari = context.sari;
-    return SizedBox(
-      height: 52,
-      child: DropdownButtonFormField<T>(
-        initialValue: value,
-        isExpanded: true,
-        decoration: _fieldDecoration(hint: hint),
-        hint: Text(
-          hint,
-          style: GoogleFonts.outfit(color: sari.faintText, fontSize: 13),
+    final labelColor = theme.brightness == Brightness.light
+        ? AppColors.lightLabel
+        : sari.mutedText;
+    return Text.rich(
+      TextSpan(
+        style: GoogleFonts.outfit(
+          color: labelColor,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.65,
         ),
-        style: GoogleFonts.outfit(color: scheme.onSurface, fontSize: 14),
-        items: items
-            .map(
-              (e) => DropdownMenuItem<T>(
-                value: e,
-                child: Text(labelOf(e)),
-              ),
-            )
-            .toList(),
-        onChanged: onChanged,
+        children: [
+          TextSpan(text: text.toUpperCase()),
+          if (required)
+            TextSpan(
+              text: ' *',
+              style: TextStyle(color: sari.danger),
+            ),
+        ],
       ),
+    );
+  }
+
+  Widget _field({
+    required String keyName,
+    required String label,
+    required String hint,
+    required TextEditingController controller,
+    IconData? icon,
+    bool required = true,
+    bool obscure = false,
+    bool middleInitial = false,
+    TextInputType keyboardType = TextInputType.text,
+    TextInputAction? textInputAction,
+    Widget? suffix,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final sari = context.sari;
+    final error = _errors[keyName];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _label(label, required: required),
+        const SizedBox(height: 7),
+        SizedBox(
+          height: 54,
+          child: TextField(
+            controller: controller,
+            keyboardType: keyboardType,
+            textInputAction: textInputAction,
+            obscureText: obscure && _obscure,
+            autocorrect: !obscure,
+            enableSuggestions: !obscure,
+            maxLength: middleInitial ? 1 : null,
+            onChanged: (_) => _clearError(keyName),
+            onSubmitted: keyName == 'password' ? (_) => _signUp() : null,
+            style: GoogleFonts.outfit(
+              color: scheme.onSurface,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+            decoration:
+                authInputDecoration(
+                  context,
+                  hint: hint,
+                  prefix: icon == null
+                      ? null
+                      : Icon(icon, color: sari.faintText, size: 19),
+                  suffix: suffix,
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  fillColor: sari.fieldFill,
+                  borderColor: error == null
+                      ? (theme.brightness == Brightness.light
+                            ? AppColors.lightInputBorder
+                            : sari.cardBorder)
+                      : sari.danger,
+                  focusedColor: scheme.primary,
+                  errorColor: sari.danger,
+                ).copyWith(
+                  counterText: middleInitial ? '' : null,
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide(
+                      color: error == null ? sari.cardBorder : sari.danger,
+                    ),
+                  ),
+                ),
+          ),
+        ),
+        if (error != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            error,
+            style: GoogleFonts.outfit(color: sari.danger, fontSize: 11),
+          ),
+        ],
+      ],
     );
   }
 
@@ -239,257 +229,175 @@ class _SignupScreenState extends State<SignupScreen>
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final sari = context.sari;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    const months = <String>[
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-
-    // Clamp day when month/year shrinks the calendar.
-    if (_day != null && _month != null && _year != null) {
-      final max = _daysInMonth(_year!, _month!);
-      if (_day! > max) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) setState(() => _day = max);
-        });
-      }
-    }
 
     return Scaffold(
-      backgroundColor: SariBrandDecor.headerGreen,
-      resizeToAvoidBottomInset: true,
-      body: Column(
-        children: [
-          SizedBox(
-            height: 300,
-            width: double.infinity,
-            child: Stack(
-              children: [
-                const Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: SariAwning(),
-                ),
-                Positioned(
-                  top: 118,
-                  left: 28,
-                  right: 28,
-                  child: Row(
-                    children: [
-                      const SariLogo(size: 40),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Create account',
-                          style: sariOnGreenTitle(26),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 12,
-                  child: SariShelf(height: 52),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: SlideTransition(
-              position: _sheetSlide,
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surface,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(32),
-                  ),
-                ),
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(28, 28, 28, 28 + bottomInset),
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _label("Owner's name", scheme),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        height: 52,
-                        child: TextField(
-                          controller: _ownerNameController,
-                          style: GoogleFonts.outfit(
-                            color: scheme.onSurface,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w500,
-                          ),
-                          decoration: _fieldDecoration(hint: "Owner's name"),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      _label('Store name', scheme),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        height: 52,
-                        child: TextField(
-                          controller: _storeNameController,
-                          style: GoogleFonts.outfit(
-                            color: scheme.onSurface,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w500,
-                          ),
-                          decoration: _fieldDecoration(hint: 'Store name'),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      _label('Email', scheme),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        height: 52,
-                        child: TextField(
-                          controller: _emailController,
-                          keyboardType: TextInputType.emailAddress,
-                          style: GoogleFonts.outfit(
-                            color: scheme.onSurface,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w500,
-                          ),
-                          decoration: _fieldDecoration(hint: 'Email'),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      _label('Birthday', scheme),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            flex: 14,
-                            child: _dropdown<int>(
-                              value: _month,
-                              hint: 'Month',
-                              items: List<int>.generate(12, (i) => i + 1),
-                              labelOf: (m) => months[m - 1],
-                              onChanged: (v) => setState(() => _month = v),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            flex: 10,
-                            child: _dropdown<int>(
-                              value: _day != null && _days.contains(_day)
-                                  ? _day
-                                  : null,
-                              hint: 'Day',
-                              items: _days,
-                              labelOf: (d) => '$d',
-                              onChanged: (v) => setState(() => _day = v),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            flex: 11,
-                            child: _dropdown<int>(
-                              value: _year,
-                              hint: 'Year',
-                              items: _years,
-                              labelOf: (y) => '$y',
-                              onChanged: (v) => setState(() => _year = v),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      _label('Password', scheme),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        height: 52,
-                        child: TextField(
-                          controller: _passwordController,
-                          obscureText: _obscure,
-                          style: GoogleFonts.outfit(
-                            color: scheme.onSurface,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w500,
-                          ),
-                          decoration: _fieldDecoration(
-                            hint: 'At least 8 characters',
-                            suffix: SizedBox(
-                              width: 44,
-                              height: 44,
-                              child: IconButton(
-                                padding: EdgeInsets.zero,
-                                onPressed: () =>
-                                    setState(() => _obscure = !_obscure),
-                                icon: Icon(
-                                  _obscure
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                  color: sari.mutedText,
-                                  size: 22,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 22),
-                      PrimaryButton(
-                        label: 'Create account',
-                        height: 56,
-                        borderRadius: 16,
-                        isLoading: _isLoading,
-                        onPressed: _signUp,
-                      ),
-                      const SizedBox(height: 18),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+      backgroundColor: theme.scaffoldBackgroundColor,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final minHeight = constraints.maxHeight > 40
+                ? constraints.maxHeight - 40
+                : constraints.maxHeight;
+            return SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.all(20),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: minHeight),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: AuthCard(
+                      centered: true,
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            'Already have an account? ',
+                            'Create Account',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.outfit(
+                              color: scheme.onSurface,
+                              fontSize: 30,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Sign up to start managing your store. Fields marked with * are required.',
+                            textAlign: TextAlign.center,
                             style: GoogleFonts.outfit(
                               color: sari.mutedText,
                               fontSize: 14,
+                              height: 1.4,
                             ),
                           ),
-                          TextButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            style: TextButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              minimumSize: const Size(0, 40),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            child: Text(
-                              'Log in',
-                              style: GoogleFonts.outfit(
-                                color: scheme.primary,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w800,
+                          const SizedBox(height: 24),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 5,
+                                child: _field(
+                                  keyName: 'firstName',
+                                  label: 'First Name',
+                                  hint: 'Juan',
+                                  controller: _firstNameController,
+                                  icon: Icons.person_outline_rounded,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 5,
+                                child: _field(
+                                  keyName: 'lastName',
+                                  label: 'Last Name',
+                                  hint: 'Dela Cruz',
+                                  controller: _lastNameController,
+                                  icon: Icons.person_outline_rounded,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 2,
+                                child: _field(
+                                  keyName: 'middleInitial',
+                                  label: 'M.I.',
+                                  hint: 'A',
+                                  controller: _middleInitialController,
+                                  required: false,
+                                  middleInitial: true,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          _field(
+                            keyName: 'storeName',
+                            label: 'Store / Owner Name',
+                            hint: "Juan's Sari-Sari Store",
+                            controller: _storeNameController,
+                            icon: Icons.storefront_outlined,
+                          ),
+                          const SizedBox(height: 16),
+                          _field(
+                            keyName: 'email',
+                            label: 'Email Address',
+                            hint: 'owner@example.com',
+                            controller: _emailController,
+                            icon: Icons.mail_outline_rounded,
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                          ),
+                          const SizedBox(height: 16),
+                          _field(
+                            keyName: 'password',
+                            label: 'Password',
+                            hint: 'Create a password',
+                            controller: _passwordController,
+                            icon: Icons.lock_outline_rounded,
+                            obscure: true,
+                            textInputAction: TextInputAction.done,
+                            suffix: IconButton(
+                              onPressed: () =>
+                                  setState(() => _obscure = !_obscure),
+                              icon: Icon(
+                                _obscure
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                                color: sari.faintText,
                               ),
                             ),
                           ),
+                          const SizedBox(height: 22),
+                          PrimaryButton(
+                            label: 'Sign Up',
+                            icon: Icons.person_add_alt_1_rounded,
+                            height: 54,
+                            isLoading: _isLoading,
+                            onPressed: _isLoading ? null : _signUp,
+                          ),
+                          const SizedBox(height: 14),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                'Already have an account? ',
+                                style: GoogleFonts.outfit(
+                                  color: sari.mutedText,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _isLoading
+                                    ? null
+                                    : () => Navigator.of(context).pop(),
+                                style: TextButton.styleFrom(
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: const Size(0, 36),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: Text(
+                                  'Log in',
+                                  style: GoogleFonts.outfit(
+                                    color: scheme.primary,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-        ],
+            );
+          },
+        ),
       ),
     );
   }

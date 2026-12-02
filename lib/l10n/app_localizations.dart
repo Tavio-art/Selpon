@@ -86,6 +86,8 @@ class AppLocalizations {
       'registerItem': 'Register Item',
       'productName': 'Product Name',
       'category': 'Category',
+      'size': 'Size',
+      'sku': 'SKU',
       'price': 'Price',
       'initialStock': 'Initial Stock',
       'newItem': 'New item',
@@ -108,6 +110,7 @@ class AppLocalizations {
       'selectAppearance': 'Select appearance',
       'themeLight': 'Light',
       'themeDark': 'Dark',
+      'themeSystem': 'System',
       'themeDarkCurrent': 'Dark (current look)',
       'accountSection': 'ACCOUNT',
       'changePassword': 'Change Password',
@@ -292,8 +295,7 @@ class AppLocalizations {
           'Profile photo is too large to save. Choose a smaller image.',
       'profileEmailUpdated':
           'Profile saved. Check your inbox to confirm the new email.',
-      'profileEmailNotUpdated':
-          'Profile saved. Email login was not changed (re-login may be required to update it).',
+      'profileEmailNotUpdated': 'Profile saved. Email login was not changed (re-login may be required to update it).',
       'profileSaveFailed': 'Save failed: {error}',
       'newItemChoicePrompt': 'What do you want to do?',
       'barcodeNotInInventory': 'Barcode "{barcode}" is not in inventory yet.',
@@ -474,8 +476,7 @@ class AppLocalizations {
       'stockAddedMessage': 'Added +{quantity} stock{total}',
       'stockTotalMessage': ' (new total: {stock})',
       'scanAddToInventoryFirst': 'Add this item to inventory before checkout.',
-      'scanInsufficientStock':
-          'Not enough stock. Available: {stock}, in cart: {cart}, requested: {quantity}',
+      'scanInsufficientStock': 'Not enough stock. Available: {stock}, in cart: {cart}, requested: {quantity}',
     },
     'fil': {
       'navHome': 'Tahanan',
@@ -506,6 +507,8 @@ class AppLocalizations {
       'registerItem': 'Irehistro ang Item',
       'productName': 'Pangalan ng Produkto',
       'category': 'Kategorya',
+      'size': 'Size',
+      'sku': 'SKU',
       'price': 'Presyo',
       'initialStock': 'Paunang Stock',
       'newItem': 'Bagong item',
@@ -528,6 +531,7 @@ class AppLocalizations {
       'selectAppearance': 'Pumili ng tema',
       'themeLight': 'Maliwanag',
       'themeDark': 'Madilim',
+      'themeSystem': 'System',
       'themeDarkCurrent': 'Madilim (kasalukuyang hitsura)',
       'accountSection': 'ACCOUNT',
       'changePassword': 'Palitan ang Password',
@@ -535,8 +539,7 @@ class AppLocalizations {
       'twoFactorAuth': 'Dalawang-Hakbang na Pagpapatunay',
       'twoFactorSubtitle':
           'Paalala lang — i-set up ang MFA sa Firebase Console',
-      'twoFactorEnabled':
-          'Nai-save ang setting. I-configure ang MFA sa Firebase Auth para maipatupad ito.',
+      'twoFactorEnabled': 'Nai-save ang setting. I-configure ang MFA sa Firebase Auth para maipatupad ito.',
       'twoFactorDisabled': 'Naka-off ang paalala sa dalawang hakbang.',
       'storeSection': 'TINDAHAN',
       'currency': 'Pera',
@@ -566,14 +569,12 @@ class AppLocalizations {
       'pushEnabled': 'Naka-enable ang push notifications.',
       'pushDisabled': 'Naka-disable ang push notifications.',
       'emailAlerts': 'Email na Alerto',
-      'emailAlertsSubtitle':
-          'Nai-save ang preference — kailangan ng backend para sa email delivery',
+      'emailAlertsSubtitle': 'Nai-save ang preference — kailangan ng backend para sa email delivery',
       'lowStockAlerts': 'Alerto sa Mababang Stock',
       'lowStockSubtitle': 'Mag-abiso kapag {threshold} o mas mababa ang stock',
       'logOut': 'Mag-log Out',
       'logOutTitle': 'Mag-log out?',
-      'logOutMessage':
-          'Kailangan mong mag-sign in muli upang pamahalaan ang iyong tindahan.',
+      'logOutMessage': 'Kailangan mong mag-sign in muli upang pamahalaan ang iyong tindahan.',
       'cancel': 'Kanselahin',
       'save': 'I-save',
       'currentPassword': 'Kasalukuyang password',
@@ -657,8 +658,7 @@ class AppLocalizations {
       'periodMonth': 'Buwan',
       'periodYear': 'Taon',
       'topSellingRecent': 'Pinakamabenta (kamakailan)',
-      'noSalesYet':
-          'Wala pang benta — kumpletuhin ang checkout para makita ang top products.',
+      'noSalesYet': 'Wala pang benta — kumpletuhin ang checkout para makita ang top products.',
       'noSalesInPeriod': 'Walang benta sa panahong ito',
       'pcs': '{count} pcs',
       'reportsAnalytics': 'Ulat at Analytics',
@@ -718,10 +718,8 @@ class AppLocalizations {
       'noSignedInUserLogin': 'Walang naka-sign in na user. Mag-log in muli.',
       'profilePhotoTooLarge':
           'Masyadong malaki ang larawan para ma-save. Pumili ng mas maliit.',
-      'profileEmailUpdated':
-          'Nai-save ang profile. Tingnan ang inbox para kumpirmahin ang bagong email.',
-      'profileEmailNotUpdated':
-          'Nai-save ang profile. Hindi napalitan ang email sa pag-login; maaaring kailanganing mag-log in muli.',
+      'profileEmailUpdated': 'Nai-save ang profile. Tingnan ang inbox para kumpirmahin ang bagong email.',
+      'profileEmailNotUpdated': 'Nai-save ang profile. Hindi napalitan ang email sa pag-login; maaaring kailanganing mag-log in muli.',
       'profileSaveFailed': 'Hindi na-save: {error}',
       'newItemChoicePrompt': 'Ano ang gusto mong gawin?',
       'barcodeNotInInventory':
@@ -764,8 +762,7 @@ class AppLocalizations {
       'notificationCreditOverdue': 'Lampas na sa takdang petsa ang utang',
       'notificationCreditMessage':
           'May utang si {name} na {amount} ({days} araw). #{id}',
-      'notificationCheckoutMessage':
-          'Nakumpleto ang order {id} para kay {customer} sa pamamagitan ng {method} ({amount}).',
+      'notificationCheckoutMessage': 'Nakumpleto ang order {id} para kay {customer} sa pamamagitan ng {method} ({amount}).',
       'notificationTransactionMessage': '{customer} — {method} ({amount})',
       'notificationInventoryMessage': '{name} — {action}.{stock}',
       'actionAdded': 'idinagdag',
@@ -906,8 +903,7 @@ class AppLocalizations {
       'stockTotalMessage': ' (bagong kabuuan: {stock})',
       'scanAddToInventoryFirst':
           'Idagdag muna sa imbentaryo ang item bago mag-checkout.',
-      'scanInsufficientStock':
-          'Kulang ang stock. Available: {stock}, nasa cart: {cart}, kailangan: {quantity}',
+      'scanInsufficientStock': 'Kulang ang stock. Available: {stock}, nasa cart: {cart}, kailangan: {quantity}',
     },
   };
 }
@@ -918,8 +914,9 @@ class _AppLocalizationsDelegate
 
   @override
   bool isSupported(Locale locale) {
-    return AppLocalizations.supportedLocales
-        .any((supported) => supported.languageCode == locale.languageCode);
+    return AppLocalizations.supportedLocales.any(
+      (supported) => supported.languageCode == locale.languageCode,
+    );
   }
 
   @override

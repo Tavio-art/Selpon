@@ -10,6 +10,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../models/order.dart';
+import '../../services/sales_data_store.dart';
 import '../../services/transactions_service.dart';
 
 class TransactionsScreen extends StatefulWidget {
@@ -124,7 +125,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         _historyHasMore = page.docs.length == TransactionsService.pageSize;
         _periodHistoryComplete = reachedPeriodStart;
       });
-    } catch (error) {
+    } catch (error, stackTrace) {
+      debugPrint(
+        '[TransactionsScreen] History load failed: $error\n$stackTrace',
+      );
       if (!mounted) return;
       setState(() => _historyError = '$error');
     } finally {
@@ -132,16 +136,20 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     }
   }
 
-  void _retry() {
+  Future<void> _retry() async {
     setState(() {
-      _ordersStream = _service.watchCurrentYearOrders();
       _historicalRecords.clear();
       _historyCursor = null;
       _historyHasMore = true;
       _periodHistoryComplete = false;
       _historyError = null;
     });
-    if (_needsHistory) unawaited(_loadHistoryPage());
+    try {
+      await SalesDataStore.instance.retryCurrentYearOrders();
+    } catch (error, stackTrace) {
+      debugPrint('[TransactionsScreen] Retry failed: $error\n$stackTrace');
+    }
+    if (_needsHistory) await _loadHistoryPage();
   }
 
   void _selectPeriod(TransactionPeriod period) {
@@ -401,7 +409,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     final order = record.order;
     final isCredit = TransactionsService.isCredit(order.paymentMethod);
     final date = TransactionsService.manilaDate(order.createdAt);
-    final color = isCredit ? const Color(0xFFF2A900) : sari.success;
+    final color = isCredit ? sari.accentAmber : sari.success;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: AppCard(
@@ -535,9 +543,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             );
             final displayed = periodResult.records;
             final otherCount = periodResult.otherPeriodCount;
+            // Never spin forever: empty snapshot = empty state; history
+            // fetch shows its own footer spinner when needed.
             final loading =
-                !snapshot.hasData ||
-                (_needsHistory && displayed.isEmpty && _historyLoading);
+                !snapshot.hasData &&
+                snapshot.connectionState == ConnectionState.waiting;
             final summary = TransactionsService.summarize(displayed);
             final needEmptyHistoryCheck =
                 snapshot.hasData && displayed.isEmpty && !_historyLoading;
@@ -654,7 +664,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                           children: [
                             const SizedBox(height: 30),
                             Text(
-                              'No transactions for this period.',
+                              allRecords.isEmpty
+                                  ? 'No transactions yet.'
+                                  : 'No transactions for this period.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: scheme.onSurface,

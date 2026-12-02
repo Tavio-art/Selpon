@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/empty_state.dart';
@@ -130,9 +131,9 @@ class CartScreen extends StatelessWidget {
                                     color: sari.danger.withValues(alpha: 0.9),
                                     borderRadius: BorderRadius.circular(20),
                                   ),
-                                  child: const Icon(
+                                  child: Icon(
                                     Icons.delete_outline_rounded,
-                                    color: Colors.white,
+                                    color: scheme.onError,
                                     size: 26,
                                   ),
                                 ),
@@ -150,12 +151,11 @@ class CartScreen extends StatelessWidget {
                                     children: [
                                       // Product image with pure white rounded backdrop
                                       ClipRRect(
-                                        borderRadius:
-                                            BorderRadius.circular(14),
+                                        borderRadius: BorderRadius.circular(14),
                                         child: Container(
                                           width: 58,
                                           height: 58,
-                                          color: Colors.white,
+                                          color: sari.imagePlaceholder,
                                           padding: const EdgeInsets.all(4),
                                           child: ProductImage(
                                             imageUrl: item.product.imageUrl,
@@ -188,7 +188,8 @@ class CartScreen extends StatelessWidget {
                                                   'price': SettingsStore
                                                       .instance
                                                       .formatMoney(
-                                                          item.product.price),
+                                                        item.product.price,
+                                                      ),
                                                 },
                                               ),
                                               style: GoogleFonts.outfit(
@@ -204,12 +205,13 @@ class CartScreen extends StatelessWidget {
                                         children: [
                                           IconButton(
                                             icon: Icon(
-                                              Icons.remove_circle_outline_rounded,
+                                              Icons
+                                                  .remove_circle_outline_rounded,
                                               color: sari.mutedText,
                                               size: 22,
                                             ),
-                                            onPressed: () => cart
-                                                .decrement(item.product.id),
+                                            onPressed: () =>
+                                                cart.decrement(item.product.id),
                                           ),
                                           Text(
                                             '${item.quantity}',
@@ -225,8 +227,8 @@ class CartScreen extends StatelessWidget {
                                               color: scheme.primary,
                                               size: 22,
                                             ),
-                                            onPressed: () => cart
-                                                .increment(item.product.id),
+                                            onPressed: () =>
+                                                cart.increment(item.product.id),
                                           ),
                                         ],
                                       ),

@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/settings_store.dart';
 
+/// Single source of truth for [MaterialApp.themeMode].
 class ThemeController extends ChangeNotifier {
   ThemeController._();
 
@@ -11,50 +12,63 @@ class ThemeController extends ChangeNotifier {
   static const String _themeKey = 'theme_mode';
   ThemeMode _themeMode = ThemeMode.dark;
 
-  ThemeMode get mode =>
-      _themeMode == ThemeMode.system ? ThemeMode.dark : _themeMode;
-  ThemeMode get themeMode => mode;
+  ThemeMode get mode => _themeMode;
+  ThemeMode get themeMode => _themeMode;
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_themeKey);
-    _themeMode = _themeModeFromString(raw);
-    if (_themeMode != SettingsStore.instance.themeMode) {
+    final raw =
+        prefs.getString(_themeKey) ?? prefs.getString('settings_theme_mode');
+    _themeMode = themeModeFromString(raw);
+    notifyListeners();
+    // Keep SettingsStore label/persistence in sync with the same value.
+    if (SettingsStore.instance.themeMode != _themeMode) {
       await SettingsStore.instance.setThemeMode(_themeMode);
     }
-    // Persist migration if legacy "system" was stored.
-    if (raw == 'system') {
-      await prefs.setString(_themeKey, 'dark');
-    }
-    notifyListeners();
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
-    _themeMode = mode == ThemeMode.system ? ThemeMode.dark : mode;
-    await SettingsStore.instance.setThemeMode(_themeMode);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_themeKey, _themeModeToString(_themeMode));
+    final resolved = mode == ThemeMode.system ? ThemeMode.dark : mode;
+    _themeMode = resolved;
     notifyListeners();
+    final settingsWrite = SettingsStore.instance.setThemeMode(resolved);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_themeKey, themeModeToString(resolved));
+    await settingsWrite;
   }
 
-  ThemeMode _themeModeFromString(String? value) {
+  /// Align with [SettingsStore] after cloud settings refresh.
+  Future<void> syncFromSettings() async {
+    final next = themeModeFromString(
+      themeModeToString(SettingsStore.instance.themeMode),
+    );
+    if (next == _themeMode) return;
+    _themeMode = next;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_themeKey, themeModeToString(_themeMode));
+  }
+
+  static ThemeMode themeModeFromString(String? value) {
     switch (value?.toLowerCase()) {
       case 'light':
         return ThemeMode.light;
       case 'dark':
         return ThemeMode.dark;
       case 'system':
+        // Appearance offers Light/Dark only; treat legacy System as Dark.
+        return ThemeMode.dark;
       default:
-        // System default removed — treat missing/legacy as Dark.
         return ThemeMode.dark;
     }
   }
 
-  String _themeModeToString(ThemeMode mode) {
+  static String themeModeToString(ThemeMode mode) {
     switch (mode) {
       case ThemeMode.light:
         return 'light';
       case ThemeMode.dark:
+        return 'dark';
       case ThemeMode.system:
         return 'dark';
     }

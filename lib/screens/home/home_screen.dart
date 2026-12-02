@@ -1,13 +1,14 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+
 import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/app_page_header.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_search_bar.dart';
 import '../../core/widgets/app_snackbar.dart';
-import '../../core/widgets/cart_bar.dart';
 import '../../core/widgets/cart_added_popup.dart';
 import '../../core/widgets/category_chip.dart';
 import '../../core/widgets/empty_state.dart';
@@ -19,20 +20,17 @@ import '../../models/product.dart';
 import '../../services/cart_store.dart';
 import '../../services/notification_store.dart';
 import '../../services/product_repository.dart';
-import '../../services/user_profile_store.dart';
 
 class HomeScreen extends StatefulWidget {
   final String? userName;
   final VoidCallback? onOpenCart;
   final VoidCallback? onOpenNotif;
-  final VoidCallback? onOpenProfile;
 
   const HomeScreen({
     super.key,
     this.userName,
     this.onOpenCart,
     this.onOpenNotif,
-    this.onOpenProfile,
   });
 
   @override
@@ -41,19 +39,12 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final ProductRepository _products = ProductRepository.instance;
-  final UserProfileStore _profile = UserProfileStore.instance;
   String _selectedCategory = 'All';
   final _searchController = TextEditingController();
   Timer? _cartPopupTimer;
   bool _showCartPopup = false;
   String? _lastAddedProductName;
   int _lastAddedQuantity = 1;
-
-  @override
-  void initState() {
-    super.initState();
-    _profile.ensureLoaded();
-  }
 
   void _retryProducts() {
     _products.refreshProducts();
@@ -102,7 +93,8 @@ class _HomeScreenState extends State<HomeScreen> {
         continue;
       }
 
-      final keepNew = (existing.isCatalogOnly && !p.isCatalogOnly) ||
+      final keepNew =
+          (existing.isCatalogOnly && !p.isCatalogOnly) ||
           (existing.isCatalogOnly == p.isCatalogOnly &&
               p.stock > existing.stock);
       if (keepNew) unique[key] = p;
@@ -112,15 +104,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   bool _categoryMatches(String productCat, String selectedCat) {
-    final p = productCat
-        .toLowerCase()
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
+    final p = productCat.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
 
-    final s = selectedCat
-        .toLowerCase()
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
+    final s = selectedCat.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
 
     if (s == 'all') return true;
     if (p == s) return true;
@@ -211,16 +197,11 @@ class _HomeScreenState extends State<HomeScreen> {
         child: ListenableBuilder(
           listenable: Listenable.merge([
             CartStore.instance,
-            _profile,
             _products.productsWatchGeneration,
           ]),
           builder: (context, _) {
             final cartItemCount = CartStore.instance.itemCount;
-            final cartSubtotal = CartStore.instance.subtotal;
-            // Home draws under the floating nav and the CartBar overlay.
-            final cartBarBottom = AppBottomNav.occupiedHeight(context) + 16;
-            final listBottomInset = cartBarBottom +
-                (cartItemCount > 0 ? CartBar.height : 0);
+            final listBottomInset = AppBottomNav.bodyBottomInset(context);
             final productStream = _products.watchProducts();
 
             return Stack(
@@ -258,8 +239,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      DateFormat('EEEE, MMM d', locale)
-                                          .format(DateTime.now()),
+                                      DateFormat(
+                                        'EEEE, MMM d',
+                                        locale,
+                                      ).format(DateTime.now()),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: GoogleFonts.outfit(
@@ -289,9 +272,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                           padding: EdgeInsets.zero,
                                           constraints:
                                               const BoxConstraints.tightFor(
-                                            width: 44,
-                                            height: 44,
-                                          ),
+                                                width: 44,
+                                                height: 44,
+                                              ),
                                           splashRadius: 22,
                                           icon: Icon(
                                             Icons.notifications_outlined,
@@ -313,7 +296,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                                 color: sari.danger,
                                                 shape: BoxShape.circle,
                                                 border: Border.all(
-                                                  color: theme.scaffoldBackgroundColor,
+                                                  color: theme
+                                                      .scaffoldBackgroundColor,
                                                   width: 1.5,
                                                 ),
                                               ),
@@ -333,11 +317,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                     ),
                                   );
                                 },
-                              ),
-                              const SizedBox(width: 12),
-                              AppPageHeader.avatarAction(
-                                context: context,
-                                onTap: widget.onOpenProfile,
                               ),
                             ],
                           ),
@@ -363,15 +342,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
                           final selectedCategory =
                               categories.contains(_selectedCategory)
-                                  ? _selectedCategory
-                                  : 'All';
+                              ? _selectedCategory
+                              : 'All';
 
                           return SizedBox(
                             height: 38,
                             child: ListView.separated(
                               scrollDirection: Axis.horizontal,
                               itemCount: categories.length,
-                              separatorBuilder: (_, __) => const SizedBox(width: 8),
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(width: 8),
                               itemBuilder: (context, index) {
                                 final category = categories[index];
 
@@ -422,24 +402,35 @@ class _HomeScreenState extends State<HomeScreen> {
                             }
 
                             final allProducts = _dedupe(snapshot.data!);
-                            final q = _searchController.text.toLowerCase().trim();
+                            final q = _searchController.text
+                                .toLowerCase()
+                                .trim();
                             final qCompact = q.replaceAll(RegExp(r'\s+'), '');
 
-                            final filteredProducts = allProducts.where((product) {
-                              final barcode = product.barcode.toLowerCase().trim();
+                            final filteredProducts = allProducts.where((
+                              product,
+                            ) {
+                              final barcode = product.barcode
+                                  .toLowerCase()
+                                  .trim();
                               final id = product.id.toLowerCase().trim();
-                              final barcodeCompact =
-                                  barcode.replaceAll(RegExp(r'\s+'), '');
+                              final barcodeCompact = barcode.replaceAll(
+                                RegExp(r'\s+'),
+                                '',
+                              );
 
-                              final matchesSearch = q.isEmpty ||
+                              final matchesSearch =
+                                  q.isEmpty ||
                                   product.name.toLowerCase().contains(q) ||
                                   barcode.contains(q) ||
                                   barcodeCompact.contains(qCompact) ||
                                   id.contains(q) ||
-                                  id.replaceAll(RegExp(r'\s+'), '') == qCompact ||
+                                  id.replaceAll(RegExp(r'\s+'), '') ==
+                                      qCompact ||
                                   product.category.toLowerCase().contains(q);
 
-                              final matchesCategory = q.isNotEmpty ||
+                              final matchesCategory =
+                                  q.isNotEmpty ||
                                   _selectedCategory == 'All' ||
                                   _categoryMatches(
                                     product.category,
@@ -455,9 +446,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                   final code = p.barcode
                                       .toLowerCase()
                                       .replaceAll(RegExp(r'\s+'), '');
-                                  final id = p.id
-                                      .toLowerCase()
-                                      .replaceAll(RegExp(r'\s+'), '');
+                                  final id = p.id.toLowerCase().replaceAll(
+                                    RegExp(r'\s+'),
+                                    '',
+                                  );
 
                                   if (code == qCompact || id == qCompact) {
                                     return 0;
@@ -495,17 +487,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
                             return GridView.builder(
                               physics: const BouncingScrollPhysics(),
-                              padding: EdgeInsets.only(
-                                bottom: listBottomInset,
-                              ),
+                              padding: EdgeInsets.only(bottom: listBottomInset),
                               itemCount: filteredProducts.length,
                               gridDelegate:
                                   const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 2,
-                                mainAxisSpacing: 14,
-                                crossAxisSpacing: 14,
-                                childAspectRatio: 0.66,
-                              ),
+                                    crossAxisCount: 2,
+                                    mainAxisSpacing: 14,
+                                    crossAxisSpacing: 14,
+                                    childAspectRatio: 0.66,
+                                  ),
                               itemBuilder: (context, index) {
                                 final product = filteredProducts[index];
 
@@ -522,13 +512,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
 
-                CartBar(
-                  onTap: _goToCart,
-                  bottom: cartBarBottom,
-                  itemCount: cartItemCount,
-                  subtotal: cartSubtotal,
-                ),
-
                 // Floating "Added to Cart" toast (shared with Scan).
                 // Home SafeArea is bottom:false — clear the full floating nav.
                 if (_showCartPopup &&
@@ -540,7 +523,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     onViewCart: _goToCart,
                     insideSafeArea: false,
                     showCartAction: false,
-                    bottomOffset: CartBar.height + 12,
+                    bottomOffset: 12,
                   ),
               ],
             );

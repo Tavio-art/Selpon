@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart';
+
 import '../../l10n/app_localizations.dart';
-import '../../theme/app_theme.dart';
 
 /// Lightweight camera scanner that returns a single barcode string.
 /// Used by the add-product form — not the full Scan / checkout flow.
@@ -134,10 +134,10 @@ class _BarcodeScanPageState extends State<BarcodeScanPage>
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
         title: Text(context.l10n.text('barcode')),
         leading: IconButton(
           icon: const Icon(Icons.close),
@@ -220,7 +220,7 @@ class _PermissionDeniedView extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      color: AppColors.darkGreenTop,
+      color: Theme.of(context).scaffoldBackgroundColor,
       alignment: Alignment.center,
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -245,10 +245,7 @@ class _PermissionDeniedView extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: scheme.onSurfaceVariant,
-              fontSize: 13,
-            ),
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
           ),
           const SizedBox(height: 16),
           ElevatedButton(

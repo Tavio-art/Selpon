@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_theme.dart';
+import 'dialog_action_buttons.dart';
 
 class ConfirmDialog extends StatelessWidget {
   const ConfirmDialog({
@@ -40,8 +41,7 @@ class ConfirmDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
     final sari = context.sari;
 
     return AlertDialog(
@@ -68,39 +68,12 @@ class ConfirmDialog extends StatelessWidget {
       ),
       actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(
-            cancelLabel,
-            style: GoogleFonts.outfit(
-              color: sari.mutedText,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        ElevatedButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: isDestructive ? sari.danger : scheme.primary,
-            foregroundColor: isDestructive
-                ? (theme.brightness == Brightness.dark
-                    ? const Color(0xFF1B0B0A)
-                    : Colors.white)
-                : scheme.onPrimary,
-            elevation: 0,
-            minimumSize: const Size(96, 42),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
-            ),
-          ),
-          child: Text(
-            confirmLabel,
-            style: GoogleFonts.outfit(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+        DialogActionButtons(
+          cancelLabel: cancelLabel,
+          confirmLabel: confirmLabel,
+          isDestructive: isDestructive,
+          onCancel: () => Navigator.of(context).pop(false),
+          onConfirm: () => Navigator.of(context).pop(true),
         ),
       ],
     );

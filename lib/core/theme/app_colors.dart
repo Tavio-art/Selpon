@@ -4,19 +4,21 @@ class AppColors {
   AppColors._();
 
   // --- Light Palette ---
-  static const Color lightBackground = Color(0xFFF5F4E8);
-  static const Color lightInputFill = Color(0xFFEAEEDF);
+  static const Color lightBackground = Color(0xFFF8FAFC);
+  static const Color lightInputFill = Color(0xFFF8FAFC);
+  static const Color lightInputBorder = Color(0xFFCBD5E1);
   static const Color lightCard = Color(0xFFFFFFFF);
-  static const Color lightPrimary = Color(0xFF2D5E4A);
+  static const Color lightPrimary = Color(0xFF0F2A20);
   static const Color lightOnPrimary = Color(0xFFFFFFFF);
-  static const Color lightHeading = Color(0xFF1F5C43);
-  static const Color lightBody = Color(0xFF2B3A33);
-  static const Color lightMuted = Color(0xFF5F7168);
-  static const Color lightFaint = Color(0xFF7A8F86);
+  static const Color lightHeading = Color(0xFF0F2A20);
+  static const Color lightBody = Color(0xFF0F2A20);
+  static const Color lightMuted = Color(0xFF64748B);
+  static const Color lightLabel = Color(0xFF475569);
+  static const Color lightFaint = Color(0xFF94A3B8);
   static const Color lightWaveDark = Color(0xFF2A5B4F);
   static const Color lightWaveLight = Color(0xFF90B29C);
   static const Color lightError = Color(0xFFCF6858);
-  static const Color lightBorder = Color(0x1F1F5C43);
+  static const Color lightBorder = Color(0xFFE2E8F0);
 
   // --- Dark Palette ---
   static const Color darkBackground = Color(0xFF0F1F1A);
@@ -34,6 +36,7 @@ class AppColors {
   static const Color darkBorder = Color(0x337FBF9F);
 
   // --- Universal Accents ---
+  static const Color lightAccentAmber = Color(0xFFF5A623);
   static const Color accentAmber = Color(0xFFF4A93A);
   static const Color onAccentAmber = Color(0xFF14241B);
   static const Color pureWhite = Color(0xFFFFFFFF);

@@ -1,11 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+
+import '../../core/widgets/empty_state.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/order.dart';
 import '../../services/firebase_service.dart';
+import '../../services/sales_data_store.dart';
 import '../../services/settings_store.dart';
 import '../../theme/app_theme.dart';
 
@@ -29,10 +31,15 @@ class _OrderLine {
 }
 
 class _OrderRow {
+  final String documentId;
   final StoreOrder order;
   final List<_OrderLine> lines;
 
-  const _OrderRow({required this.order, required this.lines});
+  const _OrderRow({
+    required this.documentId,
+    required this.order,
+    required this.lines,
+  });
 }
 
 class _OrdersScreenState extends State<OrdersScreen> {
@@ -42,7 +49,23 @@ class _OrdersScreenState extends State<OrdersScreen> {
   static const int _maxVisibleLines = 5;
 
   final FirebaseService _firebase = FirebaseService();
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _ordersStream;
+  final Set<String> _updatingOrderIds = {};
   OrderStatus? _filter;
+
+  @override
+  void initState() {
+    super.initState();
+    _ordersStream = SalesDataStore.instance.watchCurrentYearOrders();
+  }
+
+  Future<void> _retryOrders() async {
+    try {
+      await SalesDataStore.instance.retryCurrentYearOrders();
+    } catch (error, stackTrace) {
+      debugPrint('[OrdersScreen] Retry failed: $error\n$stackTrace');
+    }
+  }
 
   Color _statusColor(OrderStatus status) {
     switch (status) {
@@ -75,29 +98,54 @@ class _OrdersScreenState extends State<OrdersScreen> {
       if (r is! Map) continue;
       final item = Map<String, dynamic>.from(r);
 
-      final name = (item['name'] ??
-              item['productName'] ??
-              item['title'] ??
-              item['barcode'] ??
-              item['id'] ??
-              'Item')
-          .toString()
-          .trim();
+      final name =
+          (item['name'] ??
+                  item['productName'] ??
+                  item['title'] ??
+                  item['barcode'] ??
+                  item['id'] ??
+                  'Item')
+              .toString()
+              .trim();
 
-      final quantity = (item['quantity'] as num?)?.toInt() ??
+      final quantity =
+          (item['quantity'] as num?)?.toInt() ??
           (item['qty'] as num?)?.toInt() ??
           1;
 
-      final price = (item['price'] as num?)?.toDouble() ??
+      final price =
+          (item['price'] as num?)?.toDouble() ??
           (item['unitPrice'] as num?)?.toDouble();
 
-      lines.add(_OrderLine(
-        name: name.isEmpty ? 'Item' : name,
-        quantity: quantity,
-        lineTotal: price == null ? null : price * quantity,
-      ));
+      lines.add(
+        _OrderLine(
+          name: name.isEmpty ? 'Item' : name,
+          quantity: quantity,
+          lineTotal: price == null ? null : price * quantity,
+        ),
+      );
     }
     return lines;
+  }
+
+  Future<void> _advanceStatus(_OrderRow row) async {
+    final nextStatus = row.order.status == OrderStatus.pending
+        ? OrderStatus.ready
+        : OrderStatus.done;
+    setState(() => _updatingOrderIds.add(row.documentId));
+    try {
+      await _firebase.updateOrderStatus(row.documentId, nextStatus);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not update order: $error'),
+          backgroundColor: sari.danger,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _updatingOrderIds.remove(row.documentId));
+    }
   }
 
   @override
@@ -116,7 +164,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
               Row(
                 children: [
                   IconButton(
-                    icon: Icon(Icons.arrow_back_rounded, color: scheme.onSurface),
+                    icon: Icon(
+                      Icons.arrow_back_rounded,
+                      color: scheme.onSurface,
+                    ),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                   Expanded(
@@ -134,101 +185,145 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 ],
               ),
               const SizedBox(height: 12),
-              SizedBox(
-                height: 38,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  children: [
-                    _filterChip(context.l10n.text('filterAll'), null),
-                    const SizedBox(width: 8),
-                    _filterChip(_statusLabel(OrderStatus.pending), OrderStatus.pending),
-                    const SizedBox(width: 8),
-                    _filterChip(_statusLabel(OrderStatus.ready), OrderStatus.ready),
-                    const SizedBox(width: 8),
-                    _filterChip(_statusLabel(OrderStatus.done), OrderStatus.done),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
               Expanded(
                 child: ListenableBuilder(
                   listenable: settings,
                   builder: (context, _) {
-                    final uid = FirebaseAuth.instance.currentUser?.uid;
-                    return StreamBuilder<QuerySnapshot>(
-                      stream: uid == null
-                          ? const Stream.empty()
-                          : _firebase.getOrdersStream(userId: uid),
+                    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                      stream: _ordersStream,
                       builder: (context, snapshot) {
-                        if (snapshot.connectionState == ConnectionState.waiting &&
-                            !snapshot.hasData) {
-                          return Center(
-                            child: CircularProgressIndicator(color: scheme.primary),
-                          );
-                        }
+                        final orders = (snapshot.data?.docs ?? const [])
+                            .map(
+                              (doc) =>
+                                  StoreOrder.fromFirestore(doc.id, doc.data()),
+                            )
+                            .toList();
+                        final counts = <OrderStatus, int>{
+                          for (final status in OrderStatus.values)
+                            status: orders
+                                .where(
+                                  (order) =>
+                                      order.status == status &&
+                                      !(status == OrderStatus.done &&
+                                          order.isVoided),
+                                )
+                                .length,
+                        };
 
                         if (snapshot.hasError) {
-                          return Center(
-                            child: Text(
-                              context.l10n.text(
-                                'couldNotLoadOrders',
-                                values: {'error': '${snapshot.error}'},
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _filterBar(orders.length, counts),
+                              const SizedBox(height: 16),
+                              Expanded(
+                                child: EmptyState(
+                                  icon: Icons.error_outline_rounded,
+                                  title: 'Could not load orders',
+                                  message: '${snapshot.error}',
+                                  actionLabel: 'Retry',
+                                  onAction: _retryOrders,
+                                ),
                               ),
-                              style: GoogleFonts.outfit(color: sari.mutedText),
-                              textAlign: TextAlign.center,
-                            ),
+                            ],
                           );
                         }
 
-                        final rows = (snapshot.data?.docs ?? []).map((doc) {
-                          final data = doc.data() as Map<String, dynamic>;
-                          return _OrderRow(
-                            order: StoreOrder.fromFirestore(doc.id, data),
-                            lines: _parseLines(data),
-                          );
-                        }).where((r) {
-                          return _filter == null || r.order.status == _filter;
-                        }).toList()
-                          ..sort((a, b) {
-                            final aTime = a.order.createdAt ??
-                                DateTime.fromMillisecondsSinceEpoch(0);
-                            final bTime = b.order.createdAt ??
-                                DateTime.fromMillisecondsSinceEpoch(0);
-                            return bTime.compareTo(aTime);
-                          });
-
-                        if (rows.isEmpty) {
-                          return Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.receipt_long_outlined,
-                                  size: 52,
-                                  color: sari.mutedText.withValues(alpha: 0.5),
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  context.l10n.text('noOrdersFound'),
-                                  style: GoogleFonts.outfit(
-                                    color: sari.mutedText,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w500,
+                        if (snapshot.connectionState ==
+                                ConnectionState.waiting &&
+                            !snapshot.hasData) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _filterBar(0, counts),
+                              const SizedBox(height: 16),
+                              Expanded(
+                                child: Center(
+                                  child: CircularProgressIndicator(
+                                    color: scheme.primary,
                                   ),
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           );
                         }
 
-                        return ListView.separated(
-                          physics: const BouncingScrollPhysics(),
-                          padding: const EdgeInsets.only(bottom: 24),
-                          itemCount: rows.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 12),
-                          itemBuilder: (context, index) =>
-                              _orderCard(rows[index], settings),
+                        final rows =
+                            (snapshot.data?.docs ?? [])
+                                .map((doc) {
+                                  final data = doc.data();
+                                  return _OrderRow(
+                                    documentId: doc.id,
+                                    order: StoreOrder.fromFirestore(
+                                      doc.id,
+                                      data,
+                                    ),
+                                    lines: _parseLines(data),
+                                  );
+                                })
+                                .where((r) {
+                                  if (_filter == null) return true;
+                                  if (r.order.isVoided &&
+                                      _filter == OrderStatus.done) {
+                                    return false;
+                                  }
+                                  return r.order.status == _filter;
+                                })
+                                .toList()
+                              ..sort((a, b) {
+                                final aTime =
+                                    a.order.createdAt ??
+                                    DateTime.fromMillisecondsSinceEpoch(0);
+                                final bTime =
+                                    b.order.createdAt ??
+                                    DateTime.fromMillisecondsSinceEpoch(0);
+                                return bTime.compareTo(aTime);
+                              });
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _filterBar(orders.length, counts),
+                            const SizedBox(height: 16),
+                            Expanded(
+                              child: rows.isEmpty
+                                  ? Center(
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.receipt_long_outlined,
+                                            size: 52,
+                                            color: sari.mutedText.withValues(
+                                              alpha: 0.5,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 12),
+                                          Text(
+                                            context.l10n.text('noOrdersFound'),
+                                            style: GoogleFonts.outfit(
+                                              color: sari.mutedText,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                  : ListView.separated(
+                                      physics: const BouncingScrollPhysics(),
+                                      padding: const EdgeInsets.only(
+                                        bottom: 24,
+                                      ),
+                                      itemCount: rows.length,
+                                      separatorBuilder: (_, __) =>
+                                          const SizedBox(height: 12),
+                                      itemBuilder: (context, index) =>
+                                          _orderCard(rows[index], settings),
+                                    ),
+                            ),
+                          ],
                         );
                       },
                     );
@@ -286,7 +381,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: statusColor.withValues(alpha: 0.18),
                   border: Border.all(
@@ -306,16 +404,40 @@ class _OrdersScreenState extends State<OrdersScreen> {
               ),
             ],
           ),
+          if (o.status == OrderStatus.pending ||
+              o.status == OrderStatus.ready) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                onPressed: _updatingOrderIds.contains(row.documentId)
+                    ? null
+                    : () => _advanceStatus(row),
+                icon: _updatingOrderIds.contains(row.documentId)
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(
+                        o.status == OrderStatus.pending
+                            ? Icons.check_rounded
+                            : Icons.done_all_rounded,
+                        size: 18,
+                      ),
+                label: Text(
+                  o.status == OrderStatus.pending ? 'Mark Ready' : 'Complete',
+                ),
+              ),
+            ),
+          ],
           if (meta.isNotEmpty) ...[
             const SizedBox(height: 3),
             Text(
               meta,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.outfit(
-                color: sari.faintText,
-                fontSize: 12,
-              ),
+              style: GoogleFonts.outfit(color: sari.faintText, fontSize: 12),
             ),
           ],
           if (visibleLines.isNotEmpty) ...[
@@ -406,6 +528,40 @@ class _OrdersScreenState extends State<OrdersScreen> {
           ),
         ],
       ],
+    );
+  }
+
+  Widget _filterBar(int total, Map<OrderStatus, int> counts) {
+    return SizedBox(
+      height: 38,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        children: [
+          _filterChip(
+            '${context.l10n.text('filterAll')} ($total)',
+            null,
+          ),
+          const SizedBox(width: 8),
+          _filterChip(
+            '${_statusLabel(OrderStatus.pending)} '
+            '(${counts[OrderStatus.pending] ?? 0})',
+            OrderStatus.pending,
+          ),
+          const SizedBox(width: 8),
+          _filterChip(
+            '${_statusLabel(OrderStatus.ready)} '
+            '(${counts[OrderStatus.ready] ?? 0})',
+            OrderStatus.ready,
+          ),
+          const SizedBox(width: 8),
+          _filterChip(
+            '${_statusLabel(OrderStatus.done)} '
+            '(${counts[OrderStatus.done] ?? 0})',
+            OrderStatus.done,
+          ),
+        ],
+      ),
     );
   }
 

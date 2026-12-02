@@ -11,6 +11,13 @@ import '../../services/notification_store.dart';
 import '../../services/push_notification_service.dart';
 import '../../services/settings_store.dart';
 import '../home/main_shell.dart';
+import 'auth_widgets.dart'
+    show
+        AuthCard,
+        authBodyStyle,
+        authHeadingStyle,
+        authInputDecoration,
+        authLabelStyle;
 import 'forgot_password_screen.dart';
 import 'signup_screen.dart';
 
@@ -44,10 +51,7 @@ class _LoginScreenState extends State<LoginScreen>
     _sheetSlide = Tween<Offset>(
       begin: const Offset(0, 0.18),
       end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _sheetCtrl,
-      curve: Curves.easeOutCubic,
-    ));
+    ).animate(CurvedAnimation(parent: _sheetCtrl, curve: Curves.easeOutCubic));
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -61,9 +65,9 @@ class _LoginScreenState extends State<LoginScreen>
     if (FirebaseAuth.instance.currentUser != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const MainShell()),
-        );
+        Navigator.of(
+          context,
+        ).pushReplacement(MaterialPageRoute(builder: (_) => const MainShell()));
       });
     }
   }
@@ -78,7 +82,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   Future<void> _login() async {
     final l10n = context.l10n;
-    final email = _emailController.text.trim();
+    final email = _emailController.text.trim().toLowerCase();
     final password = _passwordController.text;
 
     if (email.isEmpty || password.isEmpty) {
@@ -93,19 +97,21 @@ class _LoginScreenState extends State<LoginScreen>
         email: email,
         password: password,
       );
+      if (!mounted) return;
 
       await SettingsStore.instance.reloadForCurrentUser();
+      if (!mounted) return;
       await NotificationStore.instance.reloadForCurrentUser();
+      if (!mounted) return;
 
       try {
         await PushNotificationService.instance.bindTokenToCurrentUser();
       } catch (_) {}
-
       if (!mounted) return;
 
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const MainShell()),
-      );
+      Navigator.of(
+        context,
+      ).pushReplacement(MaterialPageRoute(builder: (_) => const MainShell()));
     } on FirebaseAuthException catch (e) {
       String message = l10n.text('loginFailed');
 
@@ -134,36 +140,8 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
-  InputDecoration _fieldDecoration({
-    required String hint,
-    Widget? suffix,
-  }) {
-    final sari = context.sari;
-    final scheme = Theme.of(context).colorScheme;
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: GoogleFonts.outfit(
-        color: sari.faintText,
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
-      ),
-      filled: true,
-      fillColor: sari.fieldFill,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      suffixIcon: suffix,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: sari.cardBorder, width: 1.5),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: sari.cardBorder, width: 1.5),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: scheme.primary, width: 1.5),
-      ),
-    );
+  InputDecoration _fieldDecoration({required String hint, Widget? suffix}) {
+    return authInputDecoration(context, hint: hint, suffix: suffix);
   }
 
   @override
@@ -174,7 +152,7 @@ class _LoginScreenState extends State<LoginScreen>
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return Scaffold(
-      backgroundColor: SariBrandDecor.headerGreen,
+      backgroundColor: theme.scaffoldBackgroundColor,
       resizeToAvoidBottomInset: true,
       body: Column(
         children: [
@@ -197,7 +175,14 @@ class _LoginScreenState extends State<LoginScreen>
                     children: [
                       const SariLogo(size: 44),
                       const SizedBox(width: 12),
-                      Text('Sari', style: sariOnGreenTitle(24)),
+                      Text(
+                        'Sari',
+                        style: GoogleFonts.outfit(
+                          color: scheme.onSurface,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -213,14 +198,7 @@ class _LoginScreenState extends State<LoginScreen>
           Expanded(
             child: SlideTransition(
               position: _sheetSlide,
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surface,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(32),
-                  ),
-                ),
+              child: AuthCard(
                 child: SingleChildScrollView(
                   padding: EdgeInsets.fromLTRB(28, 28, 28, 28 + bottomInset),
                   keyboardDismissBehavior:
@@ -230,30 +208,29 @@ class _LoginScreenState extends State<LoginScreen>
                     children: [
                       Text(
                         'Welcome back!',
-                        style: GoogleFonts.outfit(
+                        style: authHeadingStyle(
+                          context,
+                          size: 28,
                           color: scheme.onSurface,
-                          fontSize: 28,
-                          fontWeight: FontWeight.w800,
-                          height: 1.15,
+                          weight: FontWeight.w800,
+                          letterSpacing: null,
                         ),
                       ),
                       const SizedBox(height: 8),
                       Text(
                         'Log in to manage your store.',
-                        style: GoogleFonts.outfit(
+                        style: authBodyStyle(
+                          context,
+                          size: 15,
                           color: sari.mutedText,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
+                          weight: FontWeight.w500,
+                          height: null,
                         ),
                       ),
                       const SizedBox(height: 24),
                       Text(
-                        "Store / owner's name",
-                        style: GoogleFonts.outfit(
-                          color: scheme.onSurface,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        'Email address',
+                        style: authLabelStyle(context, color: scheme.onSurface),
                       ),
                       const SizedBox(height: 8),
                       SizedBox(
@@ -261,24 +238,21 @@ class _LoginScreenState extends State<LoginScreen>
                         child: TextField(
                           controller: _emailController,
                           keyboardType: TextInputType.emailAddress,
+                          autocorrect: false,
                           style: GoogleFonts.outfit(
                             color: scheme.onSurface,
                             fontSize: 15,
                             fontWeight: FontWeight.w500,
                           ),
                           decoration: _fieldDecoration(
-                            hint: "e.g. Nena's Store",
+                            hint: 'owner@example.com',
                           ),
                         ),
                       ),
                       const SizedBox(height: 16),
                       Text(
                         'Password',
-                        style: GoogleFonts.outfit(
-                          color: scheme.onSurface,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: authLabelStyle(context, color: scheme.onSurface),
                       ),
                       const SizedBox(height: 8),
                       SizedBox(
@@ -332,9 +306,8 @@ class _LoginScreenState extends State<LoginScreen>
                           const SizedBox(width: 8),
                           Expanded(
                             child: GestureDetector(
-                              onTap: () => setState(
-                                () => _rememberMe = !_rememberMe,
-                              ),
+                              onTap: () =>
+                                  setState(() => _rememberMe = !_rememberMe),
                               child: Text(
                                 'Remember me',
                                 style: GoogleFonts.outfit(

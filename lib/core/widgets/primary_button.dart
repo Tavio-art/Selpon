@@ -12,6 +12,7 @@ class PrimaryButton extends StatefulWidget {
     this.height = 58,
     this.borderRadius = 32,
     this.isLoading = false,
+    this.fitLabel = false,
   });
 
   final String label;
@@ -20,6 +21,7 @@ class PrimaryButton extends StatefulWidget {
   final double height;
   final double borderRadius;
   final bool isLoading;
+  final bool fitLabel;
 
   @override
   State<PrimaryButton> createState() => _PrimaryButtonState();
@@ -95,18 +97,24 @@ class _PrimaryButtonState extends State<PrimaryButton>
                     ),
                   )
                 : Row(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: widget.fitLabel
+                        ? MainAxisSize.max
+                        : MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       if (widget.icon != null) ...[
-                        Icon(
-                          widget.icon,
-                          size: 20,
-                          color: scheme.onPrimary,
-                        ),
+                        Icon(widget.icon, size: 20, color: scheme.onPrimary),
                         const SizedBox(width: 8),
                       ],
-                      Text(widget.label),
+                      if (widget.fitLabel)
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(widget.label),
+                          ),
+                        )
+                      else
+                        Text(widget.label),
                     ],
                   ),
           ),

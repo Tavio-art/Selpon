@@ -21,7 +21,7 @@ class NotificationStore extends ChangeNotifier {
   bool _loaded = false;
   final Set<String> _knownRemoteIds = {};
   final Set<String> _knownOrderIds = {};
-  final Set<String> _lowStockProductIds = {};
+  final Map<String, String> _inventoryAlertLevels = {};
   String? _loadedUid;
   String? _errorMessage;
   bool _ordersInitialized = false;
@@ -49,7 +49,7 @@ class NotificationStore extends ChangeNotifier {
     _items.clear();
     _knownRemoteIds.clear();
     _knownOrderIds.clear();
-    _lowStockProductIds.clear();
+    _inventoryAlertLevels.clear();
     _ordersInitialized = false;
     _orderBaselineAt = null;
     _errorMessage = null;
@@ -84,10 +84,21 @@ class NotificationStore extends ChangeNotifier {
         if (baseline is String) {
           _orderBaselineAt = DateTime.tryParse(baseline);
         }
-        _lowStockProductIds.addAll(
-          (state['lowStockProductIds'] as List? ?? const [])
-              .whereType<String>(),
-        );
+        final savedAlertLevels = state['inventoryAlertLevels'];
+        if (savedAlertLevels is Map) {
+          for (final entry in savedAlertLevels.entries) {
+            if (entry.key is String && entry.value is String) {
+              _inventoryAlertLevels[entry.key as String] =
+                  entry.value as String;
+            }
+          }
+        } else {
+          _inventoryAlertLevels.addEntries(
+            (state['lowStockProductIds'] as List? ?? const [])
+                .whereType<String>()
+                .map((id) => MapEntry(id, 'low_stock')),
+          );
+        }
         _ordersInitialized = state['ordersInitialized'] == true;
       }
     } catch (e) {
@@ -110,7 +121,7 @@ class NotificationStore extends ChangeNotifier {
       if (_orderBaselineAt != null)
         'orderBaselineAt': _orderBaselineAt!.toUtc().toIso8601String(),
       'knownOrderIds': _knownOrderIds.toList(),
-      'lowStockProductIds': _lowStockProductIds.toList(),
+      'inventoryAlertLevels': _inventoryAlertLevels,
     });
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -183,38 +194,50 @@ class NotificationStore extends ChangeNotifier {
 
   Future<void> updateInventory(Iterable<Product> products) async {
     if (!_loaded) return;
-    final lowStockIds = <String>{};
+    final activeAlertIds = <String>{};
     var changed = false;
 
     for (final product in products) {
       if (product.isCatalogOnly || product.id.isEmpty) continue;
-      if (product.stock > Product.lowStockThreshold) continue;
-
       final key = product.key.isEmpty ? product.id : product.key;
-      lowStockIds.add(key);
-      if (!_lowStockProductIds.add(key) ||
-          !SettingsStore.instance.lowStockEnabled) {
+      final level = product.isOutOfStock
+          ? 'out_of_stock'
+          : product.isLowStock
+          ? 'low_stock'
+          : null;
+      if (level == null) continue;
+
+      activeAlertIds.add(key);
+      if (_inventoryAlertLevels[key] == level) continue;
+      _inventoryAlertLevels[key] = level;
+      changed = true;
+      if (!SettingsStore.instance.lowStockEnabled) {
         continue;
       }
 
+      final outOfStock = level == 'out_of_stock';
       _items.insert(
         0,
         NotificationItem(
-          id: 'low_stock_${key}_${DateTime.now().microsecondsSinceEpoch}',
-          title: product.stock <= 0 ? 'Out of stock' : 'Low stock',
-          subtitle: '${product.name} · ${product.stock} left',
+          id: '${level}_${key}_${DateTime.now().microsecondsSinceEpoch}',
+          title: outOfStock ? 'Out of stock' : 'Low stock',
+          subtitle: outOfStock
+              ? '${product.name} · 0 left'
+              : '${product.name} · ${product.stock} left',
           timeAgo: _l10n.text('justNow'),
-          type: NotificationType.lowStock,
+          type: outOfStock
+              ? NotificationType.outOfStock
+              : NotificationType.lowStock,
           unread: true,
           createdAt: DateTime.now(),
+          productId: product.id,
         ),
       );
-      changed = true;
     }
 
-    final oldLowStockCount = _lowStockProductIds.length;
-    _lowStockProductIds.removeWhere((id) => !lowStockIds.contains(id));
-    if (_lowStockProductIds.length != oldLowStockCount) {
+    final oldAlertCount = _inventoryAlertLevels.length;
+    _inventoryAlertLevels.removeWhere((id, _) => !activeAlertIds.contains(id));
+    if (_inventoryAlertLevels.length != oldAlertCount) {
       changed = true;
     }
     if (changed) {
@@ -236,6 +259,7 @@ class NotificationStore extends ChangeNotifier {
     final settings = SettingsStore.instance;
     switch (type) {
       case NotificationType.lowStock:
+      case NotificationType.outOfStock:
         return settings.lowStockEnabled;
       case NotificationType.payment:
       case NotificationType.creditOverdue:
@@ -309,6 +333,7 @@ class NotificationStore extends ChangeNotifier {
     String? timeAgo,
     bool showSystemBanner = true,
     String? remoteId,
+    String? productId,
   }) async {
     if (!_allowedBySettings(type)) return;
 
@@ -321,6 +346,7 @@ class NotificationStore extends ChangeNotifier {
       unread: true,
       createdAt: DateTime.now(),
       remoteId: remoteId,
+      productId: productId,
     );
 
     if (remoteId != null && remoteId.isNotEmpty) {
@@ -435,30 +461,28 @@ class NotificationStore extends ChangeNotifier {
   Future<void> addLowStockAlert({
     required String productName,
     required int stock,
+    String? productId,
   }) async {
     if (!SettingsStore.instance.lowStockEnabled) return;
+    final outOfStock = stock <= 0;
+    final type = outOfStock
+        ? NotificationType.outOfStock
+        : NotificationType.lowStock;
     final already = _items.any(
       (n) =>
-          n.type == NotificationType.lowStock &&
+          n.type == type &&
           n.unread &&
           n.subtitle.contains(productName),
     );
     if (already) return;
 
     await createNotification(
-      title: _l10n.text(
-        stock <= 0 ? 'notificationOutOfStock' : 'notificationLowStock',
-      ),
-      subtitle: stock <= 0
-          ? _l10n.text(
-              'notificationItemOutOfStock',
-              values: {'name': productName},
-            )
-          : _l10n.text(
-              'notificationItemLowStock',
-              values: {'name': productName, 'stock': '$stock'},
-            ),
-      type: NotificationType.lowStock,
+      title: outOfStock ? 'Out of stock' : 'Low stock',
+      subtitle: outOfStock
+          ? '$productName · 0 left'
+          : '$productName · $stock left',
+      type: type,
+      productId: productId,
     );
   }
 

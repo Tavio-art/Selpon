@@ -73,7 +73,8 @@ void main() {
     );
 
     expect(merged, hasLength(1));
-    expect(merged.single.name, 'My Name');
+    // Linked catalog products keep the catalog display name; price/stock overlay.
+    expect(merged.single.name, 'Catalog Name');
     expect(merged.single.price, 12);
     expect(merged.single.stock, 3);
     expect(merged.single.isCatalogOnly, isFalse);
@@ -164,8 +165,10 @@ void main() {
 
     expect(merged, hasLength(1));
     expect(merged.single.id, 'catalog-1');
-    expect(merged.single.name, 'Updated Product');
+    // Catalog name wins for linked products; inventory stock/price still apply.
+    expect(merged.single.name, 'Catalog Name');
     expect(merged.single.stock, 3);
+    expect(merged.single.price, 12);
   });
 
   test('same name with distinct barcodes remains distinct', () {

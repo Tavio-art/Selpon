@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sari_app/models/order.dart';
 import 'package:sari_app/models/product.dart';
 import 'package:sari_app/screens/dashboard/dashboard_metrics.dart';
+import 'package:sari_app/services/transactions_service.dart';
 
 StoreOrder order({
   required String id,
@@ -119,10 +120,10 @@ void main() {
       ],
     );
 
-    expect(
-      metrics.topSellers.map((seller) => (seller.name, seller.quantity)),
-      [('Apple', 3), ('Zucchini', 2)],
-    );
+    expect(metrics.topSellers.map((seller) => (seller.name, seller.quantity)), [
+      ('Apple', 3),
+      ('Zucchini', 2),
+    ]);
   });
 
   test('sums only unpaid credit amounts', () {
@@ -165,6 +166,69 @@ void main() {
 
     expect(percentages, [34, 33, 33]);
     expect(percentages.reduce((total, value) => total + value), 100);
+  });
+
+  test('groups sales into the fixed dashboard category order', () {
+    final sales = DashboardMetrics.salesByCategory(
+      orders: [
+        order(
+          id: 'grouped',
+          total: 70,
+          createdAt: now,
+          items: [
+            {'category': 'Canned Goods', 'quantity': 1, 'price': 10},
+            {'category': 'Condiments', 'quantity': 1, 'price': 20},
+            {'category': 'Household', 'quantity': 1, 'price': 15},
+            {'category': 'Beverages', 'quantity': 1, 'price': 5},
+            {'category': 'Stationery', 'quantity': 1, 'price': 20},
+          ],
+        ),
+      ],
+    );
+
+    expect(sales, {
+      'Canned': 10,
+      'Condiments': 20,
+      'Household': 15,
+      'Beverage': 5,
+      'Others': 20,
+    });
+  });
+
+  test('transaction totals exclude voided sales like Dashboard revenue', () {
+    final summary = TransactionsService.summarize([
+      TransactionRecord(
+        documentId: 'cash',
+        receipt: 'CASH',
+        order: StoreOrder.fromFirestore('cash', {
+          'status': 'completed',
+          'paymentMethod': 'Cash',
+          'totalAmount': 25,
+        }),
+      ),
+      TransactionRecord(
+        documentId: 'credit',
+        receipt: 'CREDIT',
+        order: StoreOrder.fromFirestore('credit', {
+          'status': 'completed',
+          'paymentMethod': 'Credit / Utang',
+          'totalAmount': 15,
+        }),
+      ),
+      TransactionRecord(
+        documentId: 'voided',
+        receipt: 'VOIDED',
+        order: StoreOrder.fromFirestore('voided', {
+          'status': 'cancelled',
+          'paymentMethod': 'Cash',
+          'totalAmount': 100,
+        }),
+      ),
+    ]);
+
+    expect(summary.cashTotal, 25);
+    expect(summary.creditTotal, 15);
+    expect(summary.count, 2);
   });
 
   test('excludes cancelled and refunded orders from revenue', () {

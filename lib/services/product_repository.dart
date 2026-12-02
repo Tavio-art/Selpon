@@ -467,6 +467,24 @@ class ProductRepository {
 
   final ValueNotifier<int> productsWatchGeneration = ValueNotifier<int>(0);
 
+  /// Last merged catalog+inventory snapshot (may be empty before first emit).
+  List<Product> get cachedProducts =>
+      List.unmodifiable(_lastSharedProducts ?? const <Product>[]);
+
+  Product? findCachedProduct(String productId) {
+    final id = productId.trim();
+    if (id.isEmpty) return null;
+    for (final product in cachedProducts) {
+      if (product.id == id ||
+          product.catalogProductId == id ||
+          product.key == id ||
+          product.barcode == id) {
+        return product;
+      }
+    }
+    return null;
+  }
+
   void _emitSharedProducts() {
     final controller = _sharedProductsController;
 

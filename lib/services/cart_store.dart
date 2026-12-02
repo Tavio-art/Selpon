@@ -201,4 +201,11 @@ class CartStore extends ChangeNotifier {
     notifyListeners();
     _syncToCloud();
   }
+
+  /// Clears local cart without writing to Firestore (use during logout).
+  void clearLocal() {
+    if (_items.isEmpty) return;
+    _items.clear();
+    notifyListeners();
+  }
 }

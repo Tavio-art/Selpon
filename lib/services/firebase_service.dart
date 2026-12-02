@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
+import '../models/order.dart';
 import '../models/product.dart';
 import 'product_repository.dart';
 
@@ -532,6 +533,38 @@ class FirebaseService {
         .orderBy('createdAt', descending: true)
         .limit(capped)
         .snapshots();
+  }
+
+  Future<void> updateOrderStatus(
+    String orderDocumentId,
+    OrderStatus nextStatus,
+  ) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || uid.isEmpty) {
+      throw StateError('Sign in to update order status.');
+    }
+
+    final orderRef = _orders.doc(orderDocumentId);
+    await _db.runTransaction((transaction) async {
+      final snapshot = await transaction.get(orderRef);
+      final data = snapshot.data();
+      if (!snapshot.exists || data == null || data['userId'] != uid) {
+        throw StateError('Order not found or access denied.');
+      }
+
+      final current = StoreOrder.fromFirestore(orderDocumentId, data).status;
+      final validTransition =
+          (current == OrderStatus.pending && nextStatus == OrderStatus.ready) ||
+          (current == OrderStatus.ready && nextStatus == OrderStatus.done);
+      if (!validTransition) {
+        throw StateError('This order can no longer move to that status.');
+      }
+
+      transaction.update(orderRef, {
+        'status': nextStatus == OrderStatus.done ? 'completed' : 'ready',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
   }
 
   /// One-shot orders fetch (preferred over live listeners for dashboards).

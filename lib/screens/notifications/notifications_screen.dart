@@ -7,9 +7,11 @@ import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/loading_indicator.dart';
+import '../../core/widgets/product_edit_dialog.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/notification_item.dart';
 import '../../services/notification_store.dart';
+import '../../services/product_repository.dart';
 import '../credit/credit_screen.dart';
 import '../orders/orders_screen.dart';
 import '../orders/transactions_screen.dart';
@@ -32,6 +34,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     switch (type) {
       case NotificationType.lowStock:
         return sari.accentAmber;
+      case NotificationType.outOfStock:
+        return sari.danger;
       case NotificationType.payment:
         return sari.success;
       case NotificationType.creditOverdue:
@@ -49,6 +53,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     switch (type) {
       case NotificationType.lowStock:
         return Icons.inventory_2_outlined;
+      case NotificationType.outOfStock:
+        return Icons.remove_shopping_cart_rounded;
       case NotificationType.payment:
         return Icons.payments_outlined;
       case NotificationType.creditOverdue:
@@ -88,13 +94,58 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     AppSnackbar.showSuccess(context, context.l10n.text('notificationsCleared'));
   }
 
+  Future<void> _openRelatedProduct(NotificationItem n) async {
+    final productId = n.productId?.trim() ?? '';
+    if (productId.isEmpty) {
+      final openRelated = widget.onOpenRelated;
+      if (openRelated != null) {
+        Navigator.of(context).pop();
+        openRelated(n.type);
+      }
+      return;
+    }
+
+    var product = ProductRepository.instance.findCachedProduct(productId);
+    if (product == null) {
+      // Ensure the shared products stream has emitted at least once.
+      try {
+        await ProductRepository.instance.watchProducts().first.timeout(
+          const Duration(seconds: 3),
+        );
+      } catch (_) {}
+      product = ProductRepository.instance.findCachedProduct(productId);
+    }
+    if (!mounted) return;
+
+    final selectedProduct = product;
+    if (selectedProduct != null) {
+      await ProductEditDialog.show(
+        context,
+        product: selectedProduct,
+        onSave: (updated) => ProductRepository.instance.updateProduct(
+          selectedProduct.barcode,
+          updated,
+          oldInventoryId: selectedProduct.id,
+        ),
+      );
+      return;
+    }
+
+    final openRelated = widget.onOpenRelated;
+    if (openRelated != null) {
+      Navigator.of(context).pop();
+      openRelated(n.type);
+    }
+  }
+
   Future<void> _onTapItem(NotificationItem n) async {
     await _store.markAsRead(n.id);
     if (!mounted) return;
 
     switch (n.type) {
       case NotificationType.lowStock:
-        widget.onOpenRelated?.call(n.type);
+      case NotificationType.outOfStock:
+        await _openRelatedProduct(n);
         break;
       case NotificationType.payment:
       case NotificationType.orderReady:
@@ -244,11 +295,30 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       fontSize: 12,
                     ),
                   ),
+                  if (n.hasDestination)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () => _onTapItem(n),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 32),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text('View'),
+                      ),
+                    ),
                 ],
               ),
             ),
-            const SizedBox(width: 6),
-            Icon(Icons.chevron_right_rounded, color: sari.faintText, size: 20),
+            if (n.hasDestination) ...[
+              const SizedBox(width: 6),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: sari.faintText,
+                size: 20,
+              ),
+            ],
           ],
         ),
       ),
@@ -272,8 +342,25 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               final items = _store.items
                   .where((n) => !_showUnreadOnly || n.unread)
                   .toList();
-              final todayItems = items.where(_isToday).toList();
-              final earlierItems = items.where((n) => !_isToday(n)).toList();
+              int notificationPriority(NotificationItem item) {
+                if (item.type == NotificationType.outOfStock) return 0;
+                if (item.type == NotificationType.lowStock) return 1;
+                return 2;
+              }
+
+              int compareNotifications(NotificationItem a, NotificationItem b) {
+                final priority = notificationPriority(a)
+                    .compareTo(notificationPriority(b));
+                if (priority != 0) return priority;
+                return (b.createdAt ?? DateTime(0)).compareTo(
+                  a.createdAt ?? DateTime(0),
+                );
+              }
+
+              final todayItems = items.where(_isToday).toList()
+                ..sort(compareNotifications);
+              final earlierItems = items.where((n) => !_isToday(n)).toList()
+                ..sort(compareNotifications);
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

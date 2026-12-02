@@ -106,9 +106,9 @@ class _ProductCardState extends State<ProductCard>
                     ),
                     child: Container(
                       width: double.infinity,
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.vertical(
+                      decoration: BoxDecoration(
+                        color: sari.imagePlaceholder,
+                        borderRadius: const BorderRadius.vertical(
                           top: Radius.circular(21),
                         ),
                       ),

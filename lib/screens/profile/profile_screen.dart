@@ -12,7 +12,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/widgets/app_bottom_nav.dart';
-import '../../core/widgets/app_page_header.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_theme.dart';
@@ -476,6 +475,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget _cover(String coverUrl) {
     final bytes = _decodeBase64Image(coverUrl);
+    final scheme = Theme.of(context).colorScheme;
 
     return Container(
       height: 135,
@@ -498,7 +498,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             right: 10,
             top: 10,
             child: Material(
-              color: Colors.black.withValues(alpha: 0.35),
+              color: scheme.primary.withValues(alpha: 0.78),
               shape: const CircleBorder(),
               child: InkWell(
                 onTap: _uploadingCover ? null : _changeCover,
@@ -506,17 +506,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(9),
                   child: _uploadingCover
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: scheme.onPrimary,
                           ),
                         )
-                      : const Icon(
+                      : Icon(
                           Icons.camera_alt_outlined,
-                          color: Colors.white,
+                          color: scheme.onPrimary,
                           size: 19,
                         ),
                 ),
@@ -527,7 +527,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Center(
               child: Icon(
                 Icons.storefront_rounded,
-                color: Colors.white.withValues(alpha: 0.25),
+                color: scheme.onSurface.withValues(alpha: 0.25),
                 size: 55,
               ),
             ),
@@ -958,11 +958,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           height: 56,
                           child: Row(
                             children: [
-                              AppPageHeader.iconBadge(
-                                context: context,
-                                icon: Icons.person_rounded,
-                              ),
-                              const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
@@ -994,13 +989,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       ),
                                     ),
                                   ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Padding(
-                                padding: const EdgeInsets.only(left: 6),
-                                child: AppPageHeader.avatarAction(
-                                  context: context,
                                 ),
                               ),
                             ],

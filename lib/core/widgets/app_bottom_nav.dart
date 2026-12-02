@@ -14,13 +14,16 @@ class AppBottomNav extends StatelessWidget {
   /// Scan FAB is `Transform.translate`d up by this amount above the bar.
   static const double scanOvershoot = 12;
 
+  /// Height reserved for the shell-owned cart action above the bar.
+  static const double cartButtonSize = 48;
+
   /// Clear air between content/popups and the top of the Scan FAB.
   static const double clearGap = 14;
 
   /// Floating nav chrome above the system bottom inset:
-  /// bar + bottom padding + Scan FAB overshoot.
+  /// cart + bar + bottom padding + Scan FAB overshoot.
   static const double chromeHeight =
-      barHeight + bottomPadding + scanOvershoot; // 96
+      cartButtonSize + barHeight + bottomPadding + scanOvershoot;
 
   /// True system/gesture inset. Use [viewPadding] — with
   /// [Scaffold.extendBody] true, [MediaQuery.padding.bottom] is inflated to
@@ -97,125 +100,142 @@ class AppBottomNav extends StatelessWidget {
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 0, 18, bottomPadding),
-        child: Container(
-          height: barHeight,
-          decoration: BoxDecoration(
-            color: sari.navBarBackground,
-            borderRadius: BorderRadius.circular(38),
-            border: Border.all(
-              color: sari.navBarBorder,
-              width: 1,
-            ),
-            boxShadow: isDark
-                ? []
-                : [
-                    BoxShadow(
-                      color: sari.shadow,
-                      blurRadius: 20,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-          ),
-          child: Row(
-            children: List.generate(items.length, (index) {
-              final item = items[index];
-              final selected = currentIndex == index;
-              final isScan = index == 2;
+        child: SizedBox(
+          height: barHeight + cartButtonSize,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  height: barHeight,
+                  decoration: BoxDecoration(
+                    color: sari.navBarBackground,
+                    borderRadius: BorderRadius.circular(38),
+                    border: Border.all(color: sari.navBarBorder, width: 1),
+                    boxShadow: isDark
+                        ? []
+                        : [
+                            BoxShadow(
+                              color: sari.shadow,
+                              blurRadius: 20,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                  ),
+                  child: Row(
+                    children: List.generate(items.length, (index) {
+                      final item = items[index];
+                      final selected = currentIndex == index;
+                      final isScan = index == 2;
 
-              return Expanded(
-                child: GestureDetector(
-                  onTap: () => onTap(index),
-                  behavior: HitTestBehavior.opaque,
-                  child: isScan
-                      ? Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Transform.translate(
-                              offset: const Offset(0, -scanOvershoot),
-                              child: Container(
-                                width: 54,
-                                height: 54,
-                                decoration: BoxDecoration(
-                                  color: sari.navBarScanBg,
-                                  shape: BoxShape.circle,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: sari.shadow,
-                                      blurRadius: 12,
-                                      offset: const Offset(0, 5),
+                      return Expanded(
+                        child: GestureDetector(
+                          onTap: () => onTap(index),
+                          behavior: HitTestBehavior.opaque,
+                          child: isScan
+                              ? Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Transform.translate(
+                                      offset: const Offset(0, -scanOvershoot),
+                                      child: Container(
+                                        width: 54,
+                                        height: 54,
+                                        decoration: BoxDecoration(
+                                          color: sari.navBarScanBg,
+                                          shape: BoxShape.circle,
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: sari.shadow,
+                                              blurRadius: 12,
+                                              offset: const Offset(0, 5),
+                                            ),
+                                          ],
+                                        ),
+                                        child: Icon(
+                                          item.icon,
+                                          color: sari.navBarScanFg,
+                                          size: 26,
+                                        ),
+                                      ),
+                                    ),
+                                    Transform.translate(
+                                      offset: const Offset(0, -6),
+                                      child: Text(
+                                        item.label,
+                                        style: GoogleFonts.outfit(
+                                          color: selected
+                                              ? scheme.primary
+                                              : sari.faintText,
+                                          fontSize: 11,
+                                          fontWeight: selected
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Stack(
+                                      clipBehavior: Clip.none,
+                                      children: [
+                                        AnimatedScale(
+                                          scale: selected ? 1.08 : 1.0,
+                                          duration:
+                                              MediaQuery.disableAnimationsOf(
+                                                context,
+                                              )
+                                              ? Duration.zero
+                                              : const Duration(
+                                                  milliseconds: 200,
+                                                ),
+                                          curve: Curves.easeOutCubic,
+                                          child: Icon(
+                                            selected
+                                                ? item.selectedIcon
+                                                : item.icon,
+                                            color: selected
+                                                ? scheme.primary
+                                                : sari.faintText,
+                                            size: 24,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    AnimatedDefaultTextStyle(
+                                      duration:
+                                          MediaQuery.disableAnimationsOf(
+                                            context,
+                                          )
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 200),
+                                      style: GoogleFonts.outfit(
+                                        color: selected
+                                            ? scheme.primary
+                                            : sari.faintText,
+                                        fontSize: 11,
+                                        fontWeight: selected
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                      ),
+                                      child: Text(item.label),
                                     ),
                                   ],
                                 ),
-                                child: Icon(
-                                  item.icon,
-                                  color: sari.navBarScanFg,
-                                  size: 26,
-                                ),
-                              ),
-                            ),
-                            Transform.translate(
-                              offset: const Offset(0, -6),
-                              child: Text(
-                                item.label,
-                                style: GoogleFonts.outfit(
-                                  color: selected
-                                      ? scheme.primary
-                                      : sari.faintText,
-                                  fontSize: 11,
-                                  fontWeight: selected
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          ],
-                        )
-                      : Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                AnimatedScale(
-                                  scale: selected ? 1.08 : 1.0,
-                                  duration: MediaQuery.disableAnimationsOf(
-                                          context)
-                                      ? Duration.zero
-                                      : const Duration(milliseconds: 200),
-                                  curve: Curves.easeOutCubic,
-                                  child: Icon(
-                                    selected
-                                        ? item.selectedIcon
-                                        : item.icon,
-                                    color: selected
-                                        ? scheme.primary
-                                        : sari.faintText,
-                                    size: 24,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            AnimatedDefaultTextStyle(
-                              duration: MediaQuery.disableAnimationsOf(context)
-                                  ? Duration.zero
-                                  : const Duration(milliseconds: 200),
-                              style: GoogleFonts.outfit(
-                                color: selected
-                                    ? scheme.primary
-                                    : sari.faintText,
-                                fontSize: 11,
-                                fontWeight: selected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
-                              child: Text(item.label),
-                            ),
-                          ],
                         ),
+                      );
+                    }),
+                  ),
                 ),
-              );
-            }),
+              ),
+            ],
           ),
         ),
       ),

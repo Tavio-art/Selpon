@@ -1,7 +1,7 @@
-
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 
 class AppTextField extends StatefulWidget {
@@ -59,6 +59,11 @@ class _AppTextFieldState extends State<AppTextField> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final sari = context.sari;
+    final isLight = theme.brightness == Brightness.light;
+    final borderRadius = BorderRadius.circular(isLight ? 16 : 32);
+    final borderSide = isLight
+        ? const BorderSide(color: AppColors.lightInputBorder)
+        : BorderSide.none;
     final hasToggle = widget.obscureText;
 
     final field = TextField(
@@ -89,20 +94,12 @@ class _AppTextFieldState extends State<AppTextField> {
         ),
         prefixIcon: widget.prefixIcon == null
             ? null
-            : Icon(
-                widget.prefixIcon,
-                color: scheme.primary,
-                size: 21,
-              ),
+            : Icon(widget.prefixIcon, color: scheme.primary, size: 21),
         suffixIcon: hasToggle
             ? IconButton(
-                tooltip: _isObscured
-                    ? 'Show password'
-                    : 'Hide password',
+                tooltip: _isObscured ? 'Show password' : 'Hide password',
                 onPressed: widget.enabled
-                    ? () => setState(
-                          () => _isObscured = !_isObscured,
-                        )
+                    ? () => setState(() => _isObscured = !_isObscured)
                     : null,
                 icon: Icon(
                   _isObscured
@@ -114,23 +111,20 @@ class _AppTextFieldState extends State<AppTextField> {
               )
             : widget.suffix,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(32),
-          borderSide: BorderSide.none,
+          borderRadius: borderRadius,
+          borderSide: borderSide,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(32),
-          borderSide: BorderSide.none,
+          borderRadius: borderRadius,
+          borderSide: borderSide,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(32),
-          borderSide: BorderSide(
-            color: scheme.primary,
-            width: 1.5,
-          ),
+          borderRadius: borderRadius,
+          borderSide: BorderSide(color: scheme.primary, width: 1.5),
         ),
         disabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(32),
-          borderSide: BorderSide.none,
+          borderRadius: borderRadius,
+          borderSide: borderSide,
         ),
       ),
     );

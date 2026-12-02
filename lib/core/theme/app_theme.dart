@@ -97,7 +97,7 @@ class SariColors extends ThemeExtension<SariColors> {
     screenGradient: const LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
-      colors: [AppColors.lightBackground, Color(0xFFF7F6EC)],
+      colors: [AppColors.lightBackground, Color(0xFFEEF2F7)],
     ),
     cardSurface: AppColors.lightCard,
     cardSurfaceStrong: AppColors.lightCard,
@@ -107,10 +107,10 @@ class SariColors extends ThemeExtension<SariColors> {
     faintText: AppColors.lightFaint,
     headingText: AppColors.lightHeading,
     bodyText: AppColors.lightBody,
-    accentAmber: AppColors.accentAmber,
+    accentAmber: AppColors.lightAccentAmber,
     onAccentAmber: AppColors.onAccentAmber,
     success: AppColors.lightPrimary,
-    warning: AppColors.accentAmber,
+    warning: AppColors.lightAccentAmber,
     danger: AppColors.lightError,
     info: const Color(0xFF4A7C9B),
     chartBar: AppColors.lightPrimary,
@@ -359,7 +359,7 @@ class AppTheme {
       onPrimary: AppColors.lightOnPrimary,
       secondary: AppColors.lightHeading,
       onSecondary: AppColors.lightOnPrimary,
-      tertiary: AppColors.accentAmber,
+      tertiary: AppColors.lightAccentAmber,
       onTertiary: AppColors.onAccentAmber,
       surface: AppColors.lightCard,
       onSurface: AppColors.lightHeading,
@@ -399,15 +399,9 @@ class AppTheme {
           color: AppColors.lightHeading,
           fontWeight: FontWeight.w600,
         ),
-        bodyLarge: textTheme.bodyLarge?.copyWith(
-          color: AppColors.lightBody,
-        ),
-        bodyMedium: textTheme.bodyMedium?.copyWith(
-          color: AppColors.lightBody,
-        ),
-        bodySmall: textTheme.bodySmall?.copyWith(
-          color: AppColors.lightMuted,
-        ),
+        bodyLarge: textTheme.bodyLarge?.copyWith(color: AppColors.lightBody),
+        bodyMedium: textTheme.bodyMedium?.copyWith(color: AppColors.lightBody),
+        bodySmall: textTheme.bodySmall?.copyWith(color: AppColors.lightMuted),
       ),
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,
@@ -462,8 +456,10 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.lightInputFill,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 20,
+          vertical: 16,
+        ),
         hintStyle: GoogleFonts.outfit(
           color: AppColors.lightMuted,
           fontSize: 14,
@@ -472,20 +468,22 @@ class AppTheme {
         prefixIconColor: AppColors.lightPrimary,
         suffixIconColor: AppColors.lightPrimary,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(30),
-          borderSide: BorderSide.none,
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppColors.lightInputBorder),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(30),
-          borderSide: BorderSide.none,
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppColors.lightInputBorder),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(30),
-          borderSide:
-              const BorderSide(color: AppColors.lightPrimary, width: 1.3),
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(
+            color: AppColors.lightPrimary,
+            width: 1.3,
+          ),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(30),
+          borderRadius: BorderRadius.circular(16),
           borderSide: const BorderSide(color: AppColors.lightError, width: 1.3),
         ),
       ),
@@ -502,9 +500,7 @@ class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: AppColors.lightBackground,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         titleTextStyle: GoogleFonts.outfit(
           color: AppColors.lightHeading,
           fontSize: 19,
@@ -531,14 +527,12 @@ class AppTheme {
           fontSize: 14,
           fontWeight: FontWeight.w500,
         ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       chipTheme: ChipThemeData(
         shape: const StadiumBorder(),
         backgroundColor: AppColors.lightInputFill,
-        selectedColor: AppColors.accentAmber,
+        selectedColor: AppColors.lightAccentAmber,
         side: BorderSide.none,
         labelStyle: GoogleFonts.outfit(
           color: AppColors.lightBody,
@@ -567,9 +561,7 @@ class AppTheme {
           }
           return Colors.transparent;
         }),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(5),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
       ),
       radioTheme: RadioThemeData(
         fillColor: WidgetStateProperty.resolveWith((states) {
@@ -639,15 +631,9 @@ class AppTheme {
           color: AppColors.darkHeading,
           fontWeight: FontWeight.w600,
         ),
-        bodyLarge: textTheme.bodyLarge?.copyWith(
-          color: AppColors.darkBody,
-        ),
-        bodyMedium: textTheme.bodyMedium?.copyWith(
-          color: AppColors.darkBody,
-        ),
-        bodySmall: textTheme.bodySmall?.copyWith(
-          color: AppColors.darkMuted,
-        ),
+        bodyLarge: textTheme.bodyLarge?.copyWith(color: AppColors.darkBody),
+        bodyMedium: textTheme.bodyMedium?.copyWith(color: AppColors.darkBody),
+        bodySmall: textTheme.bodySmall?.copyWith(color: AppColors.darkMuted),
       ),
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,
@@ -702,8 +688,10 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.darkInputFill,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 20,
+          vertical: 16,
+        ),
         hintStyle: GoogleFonts.outfit(
           color: AppColors.darkMuted,
           fontSize: 14,
@@ -721,8 +709,10 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(30),
-          borderSide:
-              const BorderSide(color: AppColors.darkPrimary, width: 1.3),
+          borderSide: const BorderSide(
+            color: AppColors.darkPrimary,
+            width: 1.3,
+          ),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(30),
@@ -742,9 +732,7 @@ class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: AppColors.darkCard,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         titleTextStyle: GoogleFonts.outfit(
           color: AppColors.darkHeading,
           fontSize: 19,
@@ -808,9 +796,7 @@ class AppTheme {
           }
           return Colors.transparent;
         }),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(5),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
       ),
       radioTheme: RadioThemeData(
         fillColor: WidgetStateProperty.resolveWith((states) {

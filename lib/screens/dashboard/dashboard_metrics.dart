@@ -15,6 +15,13 @@ class DashboardSeller {
 class DashboardMetrics {
   static const manilaOffset = Duration(hours: 8);
   static const estimatedProfitMargin = 0.20;
+  static const salesCategoryOrder = [
+    'Canned',
+    'Condiments',
+    'Household',
+    'Beverage',
+    'Others',
+  ];
 
   const DashboardMetrics({
     required this.salesToday,
@@ -129,6 +136,39 @@ class DashboardMetrics {
     return {
       for (final entry in totals.entries)
         labels[entry.key]!: roundCurrency(entry.value),
+    };
+  }
+
+  static Map<String, double> salesByCategory({
+    required Iterable<StoreOrder> orders,
+    Iterable<Product> products = const [],
+  }) {
+    final grouped = <String, double>{
+      for (final category in salesCategoryOrder) category: 0,
+    };
+    for (final entry in categoryRevenue(
+      orders: orders,
+      products: products,
+    ).entries) {
+      final raw = entry.key.trim().toLowerCase();
+      final String category;
+      if (raw.contains('cann')) {
+        category = 'Canned';
+      } else if (raw.contains('condiment')) {
+        category = 'Condiments';
+      } else if (raw.contains('household')) {
+        category = 'Household';
+      } else if (raw.contains('beverage')) {
+        category = 'Beverage';
+      } else {
+        category = 'Others';
+      }
+      grouped[category] = (grouped[category] ?? 0) + entry.value;
+    }
+    return {
+      for (final category in salesCategoryOrder)
+        if ((grouped[category] ?? 0) > 0)
+          category: roundCurrency(grouped[category]!),
     };
   }
 

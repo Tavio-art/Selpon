@@ -1,10 +1,15 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../core/theme/theme_controller.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/product.dart';
+import '../../services/cart_store.dart';
+import '../../services/notification_store.dart';
+import '../../services/product_repository.dart';
 import '../../services/push_notification_service.dart';
+import '../../services/sales_data_store.dart';
 import '../../services/settings_store.dart';
 import '../../services/user_profile_store.dart';
 import '../../theme/app_theme.dart';
@@ -54,9 +59,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             decoration: BoxDecoration(
               color: sari.cardSurfaceStrong,
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: sari.success.withValues(alpha: 0.25),
-              ),
+              border: Border.all(color: sari.success.withValues(alpha: 0.25)),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -106,10 +109,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ),
                             ),
                             if (code == _settings.languageCode)
-                              Icon(
-                                Icons.check_rounded,
-                                color: sari.warning,
-                              ),
+                              Icon(Icons.check_rounded, color: sari.warning),
                           ],
                         ),
                       ),
@@ -192,7 +192,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ),
                               ),
                             ),
-                            if (option.$1 == _settings.themeMode)
+                            if (option.$1 == ThemeController.instance.mode)
                               Icon(
                                 Icons.check_rounded,
                                 color: sheetSari.warning,
@@ -208,6 +208,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         );
       },
     );
+    if (!mounted) return;
     if (selected != null) {
       await ThemeController.instance.setThemeMode(selected);
     }
@@ -215,8 +216,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _editTaxRate() async {
     final l10n = context.l10n;
-    final controller =
-        TextEditingController(text: _settings.taxRate.toStringAsFixed(0));
+    final controller = TextEditingController(
+      text: _settings.taxRate.toStringAsFixed(0),
+    );
     final result = await showDialog<double>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -291,8 +293,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _pushBusy = true);
     try {
       if (enable) {
-        final granted =
-            await PushNotificationService.instance.enableFromSettings();
+        final granted = await PushNotificationService.instance
+            .enableFromSettings();
         if (!mounted) return;
         if (!granted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -309,16 +311,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           );
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(l10n.text('pushEnabled'))),
-          );
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(l10n.text('pushEnabled'))));
         }
       } else {
         await PushNotificationService.instance.disableFromSettings();
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.text('pushDisabled'))),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.text('pushDisabled'))));
       }
     } finally {
       if (mounted) setState(() => _pushBusy = false);
@@ -327,45 +327,74 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _logout() async {
     final l10n = context.l10n;
+    final dialogSari = sari;
+    final dialogScheme = scheme;
     final confirmed = await showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        backgroundColor: sari.cardSurfaceStrong,
+        backgroundColor: dialogSari.cardSurfaceStrong,
         title: Text(
           l10n.text('logOutTitle'),
-          style: TextStyle(color: scheme.onSurface),
+          style: TextStyle(color: dialogScheme.onSurface),
         ),
         content: Text(
           l10n.text('logOutMessage'),
-          style: TextStyle(color: sari.mutedText),
+          style: TextStyle(color: dialogSari.mutedText),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: Text(
               l10n.text('cancel'),
-              style: TextStyle(color: sari.mutedText),
+              style: TextStyle(color: dialogSari.mutedText),
             ),
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: sari.danger,
-              foregroundColor: scheme.onError,
+              backgroundColor: dialogSari.danger,
+              foregroundColor: dialogScheme.onError,
             ),
             child: Text(l10n.text('logOut')),
           ),
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
+
+    // Capture navigator before awaits; close any leftover sheets/dialogs.
+    final navigator = Navigator.of(context, rootNavigator: true);
+    while (navigator.canPop() && ModalRoute.of(context)?.isCurrent != true) {
+      navigator.pop();
+    }
+    if (!mounted) return;
+
+    // Stop shared listeners before clearing per-user state and signing out.
+    await SalesDataStore.instance.clearForLogout();
+    if (!mounted) return;
+    ProductRepository.instance.stopWatching();
+    CartStore.instance.clear();
+    CartStore.instance.clearLocal();
+    UserProfileStore.instance.clear();
 
     try {
       await FirebaseAuth.instance.signOut();
-    } catch (_) {}
-    UserProfileStore.instance.clear();
+    } catch (error, stackTrace) {
+      debugPrint('[SettingsScreen] Sign out failed: $error\n$stackTrace');
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not log out: $error')));
+      }
+      return;
+    }
     if (!mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
+
+    await NotificationStore.instance.reloadForCurrentUser();
+    if (!mounted) return;
+
+    if (!navigator.mounted) return;
+    navigator.pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (route) => false,
     );
@@ -406,7 +435,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 4),
                 Expanded(
                   child: ListenableBuilder(
-                    listenable: _settings,
+                    listenable: Listenable.merge([
+                      _settings,
+                      ThemeController.instance,
+                    ]),
                     builder: (context, _) {
                       final l10n = context.l10n;
                       return ListView(
@@ -420,8 +452,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 title: l10n.text('language'),
                                 subtitle: l10n.text('languageSubtitle'),
                                 onTap: _pickLanguage,
-                                value:
-                                    l10n.languageName(_settings.languageCode),
+                                value: l10n.languageName(
+                                  _settings.languageCode,
+                                ),
                               ),
                               _divider(),
                               _navRow(
@@ -430,9 +463,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 subtitle: l10n.text('appearanceSubtitle'),
                                 onTap: _pickThemeMode,
                                 value: l10n.themeModeName(
-                                  _settings.themeMode == ThemeMode.light
-                                      ? 'light'
-                                      : 'dark',
+                                  ThemeController.themeModeToString(
+                                    ThemeController.instance.mode,
+                                  ),
                                 ),
                               ),
                             ],
@@ -488,8 +521,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 subtitle: l10n.text(
                                   'lowStockSubtitle',
                                   values: {
-                                    'threshold':
-                                        '${Product.lowStockThreshold}',
+                                    'threshold': '${Product.lowStockThreshold}',
                                   },
                                 ),
                                 value: _settings.lowStockEnabled,
@@ -671,14 +703,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         if (pass.length < 6) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                                content: Text(l10n.text('passwordLength'))),
+                              content: Text(l10n.text('passwordLength')),
+                            ),
                           );
                           return;
                         }
                         if (pass != confirm.text) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                                content: Text(l10n.text('passwordMismatch'))),
+                              content: Text(l10n.text('passwordMismatch')),
+                            ),
                           );
                           return;
                         }
@@ -715,8 +749,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           setDialogState(() => saving = false);
                           if (!mounted) return;
                           final msg = switch (e.code) {
-                            'wrong-password' ||
-                            'invalid-credential' =>
+                            'wrong-password' || 'invalid-credential' =>
                               l10n.text('currentPasswordIncorrect'),
                             'requires-recent-login' => l10n.text('loginAgain'),
                             'weak-password' => l10n.text('strongerPassword'),
@@ -733,10 +766,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           if (!mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text(l10n.text(
-                                'failed',
-                                values: {'error': '$e'},
-                              )),
+                              content: Text(
+                                l10n.text('failed', values: {'error': '$e'}),
+                              ),
                               backgroundColor: sari.danger,
                             ),
                           );
@@ -760,80 +792,75 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // ── Layout helpers ──────────────────────────────────────────────────────
 
   Widget _sectionLabel(String text) => Padding(
-        padding: const EdgeInsets.only(left: 4, top: 16, bottom: 8),
-        child: Text(
-          text.toUpperCase(),
-          style: TextStyle(
-            color: sari.faintText,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.8,
-          ),
-        ),
-      );
+    padding: const EdgeInsets.only(left: 4, top: 16, bottom: 8),
+    child: Text(
+      text.toUpperCase(),
+      style: TextStyle(
+        color: sari.faintText,
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.8,
+      ),
+    ),
+  );
 
   Widget _tileCard({required List<Widget> children}) => Container(
-        decoration: BoxDecoration(
-          color: sari.cardSurfaceStrong.withValues(alpha: 0.90),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: sari.glassBorder,
-            width: 1,
-          ),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(18),
-          child: Material(
-            color: Colors.transparent,
-            child: Column(children: children),
-          ),
-        ),
-      );
+    decoration: BoxDecoration(
+      color: sari.cardSurfaceStrong.withValues(alpha: 0.90),
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: sari.glassBorder, width: 1),
+    ),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: Material(
+        color: Colors.transparent,
+        child: Column(children: children),
+      ),
+    ),
+  );
 
   Widget _divider() => Divider(
-        color: sari.glassBorder.withValues(alpha: 0.6),
-        thickness: 1,
-        height: 1,
-        indent: 58,
-      );
+    color: sari.glassBorder.withValues(alpha: 0.6),
+    thickness: 1,
+    height: 1,
+    indent: 58,
+  );
 
   Widget _leadingIcon(IconData icon) => Container(
-        width: 34,
-        height: 34,
-        decoration: BoxDecoration(
-          color: sari.success.withValues(alpha: 0.2),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon, color: sari.success, size: 18),
-      );
+    width: 34,
+    height: 34,
+    decoration: BoxDecoration(
+      color: sari.success.withValues(alpha: 0.2),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Icon(icon, color: sari.success, size: 18),
+  );
 
   Widget _titleBlock(String title, String subtitle) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              color: scheme.onSurface,
-              fontWeight: FontWeight.w600,
-              fontSize: 14,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            subtitle,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: sari.mutedText,
-              fontSize: 11.5,
-              height: 1.25,
-            ),
-          ),
-        ],
-      );
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        title,
+        style: TextStyle(
+          color: scheme.onSurface,
+          fontWeight: FontWeight.w600,
+          fontSize: 14,
+        ),
+      ),
+      const SizedBox(height: 2),
+      Text(
+        subtitle,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: sari.mutedText, fontSize: 11.5, height: 1.25),
+      ),
+    ],
+  );
 
-  static const EdgeInsets _rowPadding =
-      EdgeInsets.symmetric(horizontal: 14, vertical: 11);
+  static const EdgeInsets _rowPadding = EdgeInsets.symmetric(
+    horizontal: 14,
+    vertical: 11,
+  );
 
   Widget _navRow({
     required IconData icon,
@@ -841,33 +868,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String subtitle,
     required VoidCallback onTap,
     String? value,
-  }) =>
-      InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: _rowPadding,
-          child: Row(
-            children: [
-              _leadingIcon(icon),
-              const SizedBox(width: 12),
-              Expanded(child: _titleBlock(title, subtitle)),
-              if (value != null) ...[
-                const SizedBox(width: 8),
-                Text(
-                  value,
-                  style: TextStyle(
-                    color: sari.warning,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13.5,
-                  ),
-                ),
-              ],
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right_rounded, color: sari.warning, size: 20),
-            ],
-          ),
-        ),
-      );
+  }) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: _rowPadding,
+      child: Row(
+        children: [
+          _leadingIcon(icon),
+          const SizedBox(width: 12),
+          Expanded(child: _titleBlock(title, subtitle)),
+          if (value != null) ...[
+            const SizedBox(width: 8),
+            Text(
+              value,
+              style: TextStyle(
+                color: sari.warning,
+                fontWeight: FontWeight.bold,
+                fontSize: 13.5,
+              ),
+            ),
+          ],
+          const SizedBox(width: 4),
+          Icon(Icons.chevron_right_rounded, color: sari.warning, size: 20),
+        ],
+      ),
+    ),
+  );
 
   Widget _valueRow({
     required IconData icon,
@@ -876,33 +902,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String value,
     VoidCallback? onTap,
     bool showEdit = true,
-  }) =>
-      InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: _rowPadding,
-          child: Row(
-            children: [
-              _leadingIcon(icon),
-              const SizedBox(width: 12),
-              Expanded(child: _titleBlock(title, subtitle)),
-              const SizedBox(width: 8),
-              Text(
-                value,
-                style: TextStyle(
-                  color: sari.warning,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13.5,
-                ),
-              ),
-              if (showEdit) ...[
-                const SizedBox(width: 6),
-                Icon(Icons.edit_outlined, size: 16, color: sari.faintText),
-              ],
-            ],
+  }) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: _rowPadding,
+      child: Row(
+        children: [
+          _leadingIcon(icon),
+          const SizedBox(width: 12),
+          Expanded(child: _titleBlock(title, subtitle)),
+          const SizedBox(width: 8),
+          Text(
+            value,
+            style: TextStyle(
+              color: sari.warning,
+              fontWeight: FontWeight.bold,
+              fontSize: 13.5,
+            ),
           ),
-        ),
-      );
+          if (showEdit) ...[
+            const SizedBox(width: 6),
+            Icon(Icons.edit_outlined, size: 16, color: sari.faintText),
+          ],
+        ],
+      ),
+    ),
+  );
 
   Widget _switchRow({
     required IconData icon,
@@ -910,25 +935,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String subtitle,
     required bool value,
     required ValueChanged<bool>? onChanged,
-  }) =>
-      Padding(
-        padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-        child: Row(
-          children: [
-            _leadingIcon(icon),
-            const SizedBox(width: 12),
-            Expanded(child: _titleBlock(title, subtitle)),
-            Transform.scale(
-              scale: 0.85,
-              child: Switch(
-                value: value,
-                onChanged: onChanged,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                activeThumbColor: sari.warning,
-                activeTrackColor: sari.warning.withValues(alpha: 0.35),
-              ),
-            ),
-          ],
+  }) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+    child: Row(
+      children: [
+        _leadingIcon(icon),
+        const SizedBox(width: 12),
+        Expanded(child: _titleBlock(title, subtitle)),
+        Transform.scale(
+          scale: 0.85,
+          child: Switch(
+            value: value,
+            onChanged: onChanged,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            activeThumbColor: sari.warning,
+            activeTrackColor: sari.warning.withValues(alpha: 0.35),
+          ),
         ),
-      );
+      ],
+    ),
+  );
 }

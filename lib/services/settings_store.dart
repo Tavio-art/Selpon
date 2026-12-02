@@ -44,8 +44,7 @@ class SettingsStore extends ChangeNotifier {
   bool get lowStockEnabled => _lowStock;
   bool get twoFactorEnabled => _twoFactor;
   String get languageCode => _languageCode;
-  ThemeMode get themeMode =>
-      _themeMode == ThemeMode.system ? ThemeMode.dark : _themeMode;
+  ThemeMode get themeMode => _themeMode;
   bool get isLoaded => _loaded;
 
   String get currencySymbol {
@@ -102,8 +101,8 @@ class SettingsStore extends ChangeNotifier {
       case 'dark':
         return ThemeMode.dark;
       case 'system':
+        return ThemeMode.dark;
       default:
-        // System default removed — treat legacy "system" as Dark.
         return ThemeMode.dark;
     }
   }
@@ -113,6 +112,7 @@ class SettingsStore extends ChangeNotifier {
       case ThemeMode.light:
         return 'light';
       case ThemeMode.dark:
+        return 'dark';
       case ThemeMode.system:
         return 'dark';
     }

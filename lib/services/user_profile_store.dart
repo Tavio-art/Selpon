@@ -26,15 +26,6 @@ class UserProfileStore extends ChangeNotifier {
   bool get loaded => _loaded;
   String? get error => _error;
 
-  /// Prefer full name; fall back to username / Auth displayName.
-  String get headerName {
-    if (_displayName.isNotEmpty) return _displayName;
-    if (_username.isNotEmpty) return _username;
-    final authName = FirebaseAuth.instance.currentUser?.displayName?.trim();
-    if (authName != null && authName.isNotEmpty) return authName;
-    return 'User';
-  }
-
   String get headerStoreName {
     if (_storeName.isNotEmpty) return _storeName;
     return 'Sari-Sari Store';
@@ -105,13 +96,17 @@ class UserProfileStore extends ChangeNotifier {
       final firstName = (data['firstName'] ?? '').toString().trim();
       final lastName = (data['lastName'] ?? '').toString().trim();
 
-      final fullName = rawFullName.isNotEmpty 
-          ? rawFullName 
+      final fullName = rawFullName.isNotEmpty
+          ? rawFullName
           : [firstName, lastName].where((part) => part.isNotEmpty).join(' ');
 
       final username = (data['username'] ?? '').toString().trim();
-      final store = (data['store_name'] ?? data['storeName'] ?? '').toString().trim();
-      final photo = (data['profile_image'] ?? data['photoUrl'] ?? '').toString().trim();
+      final store = (data['store_name'] ?? data['storeName'] ?? '')
+          .toString()
+          .trim();
+      final photo = (data['profile_image'] ?? data['photoUrl'] ?? '')
+          .toString()
+          .trim();
 
       _displayName = fullName.isNotEmpty
           ? fullName

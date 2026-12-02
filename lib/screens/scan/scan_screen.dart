@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart';
+
 import '../../core/widgets/cart_added_popup.dart';
 import '../../data/product_categories.dart';
 import '../../l10n/app_localizations.dart';
@@ -14,7 +16,7 @@ import '../../services/cart_store.dart';
 import '../../services/scan_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/product_image.dart';
-import '../cart/cart_screen.dart';
+import '../cart/cart_checkout_sheet.dart';
 
 enum _ScanAction { choose, addInventory, checkout }
 
@@ -190,10 +192,7 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(result.message),
-            backgroundColor: sari.danger,
-          ),
+          SnackBar(content: Text(result.message), backgroundColor: sari.danger),
         );
       return;
     }
@@ -270,9 +269,7 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
       widget.onOpenCart!();
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const CartScreen()),
-    );
+    CartCheckoutSheet.show(context);
   }
 
   void _showCartAddedPopup(String productName, int quantity) {
@@ -315,134 +312,91 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: CartStore.instance,
-      builder: (context, _) {
-        final cartItemCount = CartStore.instance.itemCount;
-        final sheetLift = _sheetOpen ? 120.0 : 0.0;
-
-        return Scaffold(
-          resizeToAvoidBottomInset: true,
-          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          body: Stack(
-            children: [
-              if (_permissionDenied)
-                _CameraErrorView(
-                  message: context.l10n.text('cameraPermissionNeeded'),
-                  onRetry: () {
-                    setState(() => _permissionDenied = false);
-                    unawaited(_ensureCamera());
-                  },
-                  showSettings: _permanentlyDenied || _permissionDenied,
-                )
-              else
-                MobileScanner(
-                  controller: _controller,
-                  onDetect: _onDetect,
-                  errorBuilder: (context, error, child) {
-                    return _CameraErrorView(
-                      message:
-                          error.errorDetails?.message ?? error.errorCode.name,
-                      onRetry: () => unawaited(_ensureCamera()),
-                      showSettings: true,
-                    );
-                  },
-                ),
-              if (!_permissionDenied) _ScannerOverlay(bottomInset: sheetLift),
-              SafeArea(
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      widget.showBackButton
-                          ? _circleIconButton(
-                              icon: Icons.arrow_back,
-                              onTap: () => Navigator.of(context).pop(),
-                            )
-                          : const SizedBox(width: 42),
-                      Text(
-                        context.l10n.text('scanTitle'),
-                        style: TextStyle(
-                          color: scheme.onSurface,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                          shadows: [
-                            Shadow(
-                              blurRadius: 8,
-                              color: scheme.shadow.withValues(alpha: 0.55),
-                            ),
-                          ],
+    final sheetLift = _sheetOpen ? 120.0 : 0.0;
+    return Scaffold(
+      resizeToAvoidBottomInset: true,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: Stack(
+        children: [
+          if (_permissionDenied)
+            _CameraErrorView(
+              message: context.l10n.text('cameraPermissionNeeded'),
+              onRetry: () {
+                setState(() => _permissionDenied = false);
+                unawaited(_ensureCamera());
+              },
+              showSettings: _permanentlyDenied || _permissionDenied,
+            )
+          else
+            MobileScanner(
+              controller: _controller,
+              onDetect: _onDetect,
+              errorBuilder: (context, error, child) {
+                return _CameraErrorView(
+                  message: error.errorDetails?.message ?? error.errorCode.name,
+                  onRetry: () => unawaited(_ensureCamera()),
+                  showSettings: true,
+                );
+              },
+            ),
+          if (!_permissionDenied) _ScannerOverlay(bottomInset: sheetLift),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  widget.showBackButton
+                      ? _circleIconButton(
+                          icon: Icons.arrow_back,
+                          onTap: () => Navigator.of(context).pop(),
+                        )
+                      : const SizedBox(width: 42),
+                  Text(
+                    context.l10n.text('scanTitle'),
+                    style: TextStyle(
+                      color: scheme.onSurface,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                      shadows: [
+                        Shadow(
+                          blurRadius: 8,
+                          color: scheme.shadow.withValues(alpha: 0.55),
                         ),
-                      ),
-                      Row(
-                        children: [
-                          _circleIconButton(
-                            icon: _torchOn ? Icons.flash_on : Icons.flash_off,
-                            iconColor:
-                                _torchOn ? sari.warning : scheme.onSurface,
-                            onTap: () async {
-                              await _controller.toggleTorch();
-                              setState(() => _torchOn = !_torchOn);
-                            },
-                          ),
-                          const SizedBox(width: 8),
-                          Stack(
-                            children: [
-                              _circleIconButton(
-                                icon: Icons.shopping_cart_outlined,
-                                onTap: _openCart,
-                              ),
-                              if (cartItemCount > 0)
-                                Positioned(
-                                  right: 2,
-                                  top: 2,
-                                  child: Container(
-                                    padding: const EdgeInsets.all(4),
-                                    decoration: BoxDecoration(
-                                      color: sari.danger,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Text(
-                                      '$cartItemCount',
-                                      style: TextStyle(
-                                        color: scheme.onError,
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                  _circleIconButton(
+                    icon: _torchOn ? Icons.flash_on : Icons.flash_off,
+                    iconColor: _torchOn ? sari.warning : scheme.onSurface,
+                    onTap: () async {
+                      await _controller.toggleTorch();
+                      setState(() => _torchOn = !_torchOn);
+                    },
+                  ),
+                ],
               ),
-              if (_loading)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 110,
-                  child: Center(
-                    child: CircularProgressIndicator(color: sari.success),
-                  ),
-                ),
-              if (_cartToastProductName != null)
-                CartAddedPopup(
-                  productName: _cartToastProductName!,
-                  quantity: _cartToastQuantity,
-                  onViewCart: _openCart,
-                  // Full-bleed Stack under MainShell extendBody — clear nav + Scan FAB.
-                  insideSafeArea: false,
-                ),
-            ],
+            ),
           ),
-        );
-      },
+          if (_loading)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 110,
+              child: Center(
+                child: CircularProgressIndicator(color: sari.success),
+              ),
+            ),
+          if (_cartToastProductName != null)
+            CartAddedPopup(
+              productName: _cartToastProductName!,
+              quantity: _cartToastQuantity,
+              onViewCart: _openCart,
+              // Full-bleed Stack under MainShell extendBody — clear nav + Scan FAB.
+              insideSafeArea: false,
+            ),
+        ],
+      ),
     );
   }
 
@@ -456,10 +410,7 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
       borderRadius: BorderRadius.circular(24),
       child: Container(
         padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: sari.shadow,
-          shape: BoxShape.circle,
-        ),
+        decoration: BoxDecoration(color: sari.shadow, shape: BoxShape.circle),
         child: Icon(icon, color: iconColor ?? scheme.onSurface, size: 20),
       ),
     );
@@ -480,14 +431,17 @@ class _CameraErrorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: AppColors.darkGreenTop,
+      color: Theme.of(context).scaffoldBackgroundColor,
       alignment: Alignment.center,
       padding: const EdgeInsets.all(24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.camera_alt_outlined,
-              color: Theme.of(context).colorScheme.onSurfaceVariant, size: 48),
+          Icon(
+            Icons.camera_alt_outlined,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            size: 48,
+          ),
           const SizedBox(height: 12),
           Text(
             context.l10n.text('cameraPermissionNeeded'),
@@ -669,7 +623,9 @@ class _ScanResultCardState extends State<_ScanResultCard> {
   void _hydrateFromProduct() {
     final p = widget.product ?? widget.catalogSuggestion;
     _nameController.text = p?.name ?? '';
-    final rawCategory = (p != null && p.category.isNotEmpty) ? p.category : null;
+    final rawCategory = (p != null && p.category.isNotEmpty)
+        ? p.category
+        : null;
     // Prefer an exact web-category match; otherwise leave null so the user picks.
     if (rawCategory != null &&
         ProductCategories.forPicker.contains(rawCategory)) {
@@ -733,10 +689,7 @@ class _ScanResultCardState extends State<_ScanResultCard> {
         ..showSnackBar(
           SnackBar(
             content: Text(
-              context.l10n.text(
-                'couldNotPickPhoto',
-                values: {'error': '$e'},
-              ),
+              context.l10n.text('couldNotPickPhoto', values: {'error': '$e'}),
             ),
             backgroundColor: sari.danger,
           ),
@@ -754,11 +707,7 @@ class _ScanResultCardState extends State<_ScanResultCard> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(
-              context.l10n.text('scanAddToInventoryFirst'),
-            ),
-          ),
+          SnackBar(content: Text(context.l10n.text('scanAddToInventoryFirst'))),
         );
       return;
     }
@@ -796,10 +745,7 @@ class _ScanResultCardState extends State<_ScanResultCard> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(context.l10n.text(
-              'failed',
-              values: {'error': '$e'},
-            )),
+            content: Text(context.l10n.text('failed', values: {'error': '$e'})),
             backgroundColor: sari.danger,
           ),
         );
@@ -815,10 +761,8 @@ class _ScanResultCardState extends State<_ScanResultCard> {
     final productName = product.name.trim().isNotEmpty
         ? product.name.trim()
         : (widget.catalogSuggestion?.name.trim().isNotEmpty == true
-            ? widget.catalogSuggestion!.name.trim()
-            : product.sku.trim().isNotEmpty
-                ? product.sku.trim()
-                : widget.scannedCode);
+              ? widget.catalogSuggestion!.name.trim()
+              : widget.scannedCode);
     widget.onCartAdded(productName, _quantity);
     widget.onDismiss();
   }
@@ -872,10 +816,7 @@ class _ScanResultCardState extends State<_ScanResultCard> {
         ..showSnackBar(
           SnackBar(
             content: Text(
-              context.l10n.text(
-                'inventorySaveFailed',
-                values: {'error': '$e'},
-              ),
+              context.l10n.text('inventorySaveFailed', values: {'error': '$e'}),
             ),
             backgroundColor: sari.danger,
           ),
@@ -892,9 +833,7 @@ class _ScanResultCardState extends State<_ScanResultCard> {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          result.success
-              ? context.l10n.text('itemRegistered')
-              : result.message,
+          result.success ? context.l10n.text('itemRegistered') : result.message,
         ),
         backgroundColor: result.success ? null : sari.danger,
         duration: const Duration(seconds: 2),
@@ -947,8 +886,9 @@ class _ScanResultCardState extends State<_ScanResultCard> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: priceController,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   style: TextStyle(color: scheme.onSurface),
                   decoration: InputDecoration(
                     filled: true,
@@ -1008,10 +948,7 @@ class _ScanResultCardState extends State<_ScanResultCard> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(context.l10n.text(
-            'failed',
-            values: {'error': '$e'},
-          )),
+          content: Text(context.l10n.text('failed', values: {'error': '$e'})),
           backgroundColor: sari.danger,
         ),
       );
@@ -1029,7 +966,8 @@ class _ScanResultCardState extends State<_ScanResultCard> {
     final media = MediaQuery.of(context);
     // Parent already padded for the keyboard; use remaining height so the
     // sheet can sit flush to the screen bottom (covering the floating nav).
-    final maxHeight = (media.size.height - media.viewInsets.bottom) *
+    final maxHeight =
+        (media.size.height - media.viewInsets.bottom) *
         (_action == _ScanAction.choose ? 0.34 : 0.92);
     final bottomPad = 14.0 + media.padding.bottom;
 
@@ -1069,10 +1007,7 @@ class _ScanResultCardState extends State<_ScanResultCard> {
             if (_action == _ScanAction.choose) ...[
               Text(
                 context.l10n.text('newItemChoicePrompt'),
-                style: TextStyle(
-                  color: sari.mutedText,
-                  fontSize: 13,
-                ),
+                style: TextStyle(color: sari.mutedText, fontSize: 13),
               ),
               const SizedBox(height: 12),
               Row(
@@ -1093,7 +1028,8 @@ class _ScanResultCardState extends State<_ScanResultCard> {
                         side: BorderSide(color: sari.success, width: 1.5),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                     ),
                   ),
@@ -1103,8 +1039,11 @@ class _ScanResultCardState extends State<_ScanResultCard> {
                       onPressed: product == null
                           ? _showQuickCartEntry
                           : () => _setAction(_ScanAction.checkout),
-                      icon: Icon(Icons.shopping_cart,
-                          size: 18, color: sari.onAccent),
+                      icon: Icon(
+                        Icons.shopping_cart,
+                        size: 18,
+                        color: sari.onAccent,
+                      ),
                       label: Text(
                         context.l10n.text('addToCart'),
                         style: TextStyle(
@@ -1117,7 +1056,8 @@ class _ScanResultCardState extends State<_ScanResultCard> {
                         backgroundColor: sari.warning,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                     ),
                   ),
@@ -1153,22 +1093,26 @@ class _ScanResultCardState extends State<_ScanResultCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(product.category,
-                    style: TextStyle(
-                        color: sari.success,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600)),
-                Text(product.name,
-                    style: TextStyle(
-                        color: scheme.onSurface,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold)),
+                Text(
+                  product.category,
+                  style: TextStyle(
+                    color: sari.success,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  product.name,
+                  style: TextStyle(
+                    color: scheme.onSurface,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
                 const SizedBox(height: 4),
                 Text(
                   '₱${product.price.toStringAsFixed(2)} · '
-                  '${context.l10n.text('inStock', values: {
-                        'stock': '${product.stock}'
-                      })}',
+                  '${context.l10n.text('inStock', values: {'stock': '${product.stock}'})}',
                   style: TextStyle(color: sari.mutedText, fontSize: 13),
                 ),
                 Text(
@@ -1201,11 +1145,14 @@ class _ScanResultCardState extends State<_ScanResultCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(context.l10n.text('newItem'),
-                  style: TextStyle(
-                      color: scheme.onSurface,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold)),
+              Text(
+                context.l10n.text('newItem'),
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
               Text(
                 context.l10n.text(
                   'newItemBarcode',
@@ -1237,15 +1184,18 @@ class _ScanResultCardState extends State<_ScanResultCard> {
       labelText: label,
       prefixText: prefixText,
       prefixStyle: TextStyle(color: scheme.onSurface),
-      prefixIcon:
-          icon != null ? Icon(icon, size: 20, color: sari.mutedText) : null,
+      prefixIcon: icon != null
+          ? Icon(icon, size: 20, color: sari.mutedText)
+          : null,
       filled: true,
       fillColor: sari.fieldFill.withValues(alpha: 0.5),
       isDense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
       labelStyle: TextStyle(color: sari.mutedText, fontSize: 14),
-      floatingLabelStyle:
-          TextStyle(color: sari.success, fontWeight: FontWeight.w600),
+      floatingLabelStyle: TextStyle(
+        color: sari.success,
+        fontWeight: FontWeight.w600,
+      ),
       border: border,
       enabledBorder: border,
       focusedBorder: border.copyWith(
@@ -1276,8 +1226,9 @@ class _ScanResultCardState extends State<_ScanResultCard> {
       ...webCategories,
       if (_category != null && !webCategories.contains(_category)) _category!,
     ];
-    final selected =
-        (_category != null && options.contains(_category)) ? _category : null;
+    final selected = (_category != null && options.contains(_category))
+        ? _category
+        : null;
 
     return DropdownButtonFormField<String>(
       key: ValueKey(selected),
@@ -1320,25 +1271,34 @@ class _ScanResultCardState extends State<_ScanResultCard> {
                   color: sari.fieldFill.withValues(alpha: 0.6),
                   shape: BoxShape.circle,
                 ),
-                child:
-                    Icon(Icons.arrow_back, size: 18, color: scheme.onSurface),
+                child: Icon(
+                  Icons.arrow_back,
+                  size: 18,
+                  color: scheme.onSurface,
+                ),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: sari.success.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
-                  border:
-                      Border.all(color: sari.success.withValues(alpha: 0.35)),
+                  border: Border.all(
+                    color: sari.success.withValues(alpha: 0.35),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.qr_code_2_rounded,
-                        size: 18, color: sari.success),
+                    Icon(
+                      Icons.qr_code_2_rounded,
+                      size: 18,
+                      color: sari.success,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -1437,8 +1397,11 @@ class _ScanResultCardState extends State<_ScanResultCard> {
                     ),
                     TextButton.icon(
                       onPressed: _saving ? null : _clearImage,
-                      icon: Icon(Icons.delete_outline,
-                          size: 18, color: sari.danger),
+                      icon: Icon(
+                        Icons.delete_outline,
+                        size: 18,
+                        color: sari.danger,
+                      ),
                       label: Text(
                         context.l10n.text('removePhoto'),
                         style: TextStyle(
@@ -1457,8 +1420,9 @@ class _ScanResultCardState extends State<_ScanResultCard> {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed:
-                      _saving ? null : () => _pickImage(ImageSource.camera),
+                  onPressed: _saving
+                      ? null
+                      : () => _pickImage(ImageSource.camera),
                   icon: const Icon(Icons.photo_camera_outlined, size: 18),
                   label: Text(
                     context.l10n.text('takePhoto'),
@@ -1469,8 +1433,9 @@ class _ScanResultCardState extends State<_ScanResultCard> {
                   ),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: sari.success,
-                    side:
-                        BorderSide(color: sari.success.withValues(alpha: 0.6)),
+                    side: BorderSide(
+                      color: sari.success.withValues(alpha: 0.6),
+                    ),
                     minimumSize: const Size.fromHeight(48),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
@@ -1481,8 +1446,9 @@ class _ScanResultCardState extends State<_ScanResultCard> {
               const SizedBox(width: 10),
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed:
-                      _saving ? null : () => _pickImage(ImageSource.gallery),
+                  onPressed: _saving
+                      ? null
+                      : () => _pickImage(ImageSource.gallery),
                   icon: const Icon(Icons.photo_library_outlined, size: 18),
                   label: Text(
                     context.l10n.text('attachPicture'),
@@ -1493,8 +1459,9 @@ class _ScanResultCardState extends State<_ScanResultCard> {
                   ),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: sari.success,
-                    side:
-                        BorderSide(color: sari.success.withValues(alpha: 0.6)),
+                    side: BorderSide(
+                      color: sari.success.withValues(alpha: 0.6),
+                    ),
                     minimumSize: const Size.fromHeight(48),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
@@ -1531,8 +1498,9 @@ class _ScanResultCardState extends State<_ScanResultCard> {
               child: TextField(
                 controller: _priceController,
                 style: TextStyle(color: scheme.onSurface),
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 textInputAction: TextInputAction.next,
                 decoration: _fieldDecoration(
                   label: context.l10n.text('price'),
@@ -1566,8 +1534,11 @@ class _ScanResultCardState extends State<_ScanResultCard> {
             onPressed: _saving ? null : _onSubmitInventory,
             icon: _saving
                 ? const SizedBox.shrink()
-                : Icon(Icons.check_circle_outline,
-                    size: 20, color: sari.onAccent),
+                : Icon(
+                    Icons.check_circle_outline,
+                    size: 20,
+                    color: sari.onAccent,
+                  ),
             label: _saving
                 ? SizedBox(
                     height: 20,
@@ -1594,7 +1565,8 @@ class _ScanResultCardState extends State<_ScanResultCard> {
               elevation: 0,
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
+                borderRadius: BorderRadius.circular(14),
+              ),
             ),
           ),
         ),
@@ -1617,19 +1589,24 @@ class _ScanResultCardState extends State<_ScanResultCard> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(context.l10n.text('quantityLabel'),
-                style: TextStyle(color: sari.mutedText, fontSize: 13)),
+            Text(
+              context.l10n.text('quantityLabel'),
+              style: TextStyle(color: sari.mutedText, fontSize: 13),
+            ),
             const SizedBox(width: 16),
             _stepperButton(Icons.remove, () {
               if (_quantity > 1) setState(() => _quantity--);
             }),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text('$_quantity',
-                  style: TextStyle(
-                      color: scheme.onSurface,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold)),
+              child: Text(
+                '$_quantity',
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
             _stepperButton(Icons.add, () {
               if (_quantity < product.stock) {
@@ -1666,7 +1643,8 @@ class _ScanResultCardState extends State<_ScanResultCard> {
               backgroundColor: sari.warning,
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
           ),
         ),

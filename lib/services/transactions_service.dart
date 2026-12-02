@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/order.dart';
+import 'sales_data_store.dart';
 
 enum TransactionPeriod {
   today,
@@ -76,19 +79,7 @@ class TransactionsService {
       DateTime.utc(_manilaNow.year).subtract(const Duration(hours: 8));
 
   Stream<QuerySnapshot<Map<String, dynamic>>> watchCurrentYearOrders() {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null || uid.isEmpty) return const Stream.empty();
-
-    final start = _currentYearStartUtc;
-    final end = DateTime.utc(_manilaNow.year + 1)
-        .subtract(const Duration(hours: 8));
-    return _db
-        .collection('orders')
-        .where('userId', isEqualTo: uid)
-        .where('createdAt', isGreaterThanOrEqualTo: Timestamp.fromDate(start))
-        .where('createdAt', isLessThan: Timestamp.fromDate(end))
-        .orderBy('createdAt', descending: true)
-        .snapshots(includeMetadataChanges: true);
+    return SalesDataStore.instance.watchCurrentYearOrders();
   }
 
   Future<QuerySnapshot<Map<String, dynamic>>> fetchHistoricalPage({
@@ -109,7 +100,13 @@ class TransactionsService {
         .orderBy('createdAt', descending: true)
         .limit(pageSize);
     if (startAfter != null) query = query.startAfterDocument(startAfter);
-    return query.get();
+    return query.get().timeout(
+      const Duration(seconds: 20),
+      onTimeout: () => throw TimeoutException(
+        'Timed out waiting for transaction history from Firestore.',
+        const Duration(seconds: 20),
+      ),
+    );
   }
 
   static bool isCredit(String paymentMethod) {
@@ -173,6 +170,7 @@ class TransactionsService {
     var cash = 0.0;
     var count = 0;
     for (final record in records) {
+      if (record.order.isVoided) continue;
       count++;
       if (isCredit(record.order.paymentMethod)) {
         credit += record.order.total;
